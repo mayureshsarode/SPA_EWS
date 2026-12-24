@@ -52,7 +52,7 @@ export async function api<T = any>(
   const data = await res.json();
 
   if (!res.ok || !data.success) {
-    throw new Error(data.message || `API Error: ${res.status}`);
+    throw Object.assign(new Error(data.message || `API Error: ${res.status}`), { status: res.status });
   }
 
   return data;

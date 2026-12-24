@@ -17,9 +17,11 @@ export function FacultyAttendance() {
   const [courses, setCourses] = useState<any[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const [divisionStudents, setDivisionStudents] = useState<any[]>([]);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [selectedDate, setSelectedDate] = useState(new Date().toLocaleDateString("en-CA"));
   const [attendanceMap, setAttendanceMap] = useState<Record<string, "PRESENT" | "ABSENT" | "DL">>({});
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [history, setHistory] = useState<any[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [loadingStudents, setLoadingStudents] = useState(false);
 
@@ -37,18 +39,30 @@ export function FacultyAttendance() {
       .finally(() => setLoadingCourses(false));
   }, []);
 
-  // 2. Fetch students when course changes
-  useEffect(() => {
-    if (!selectedCourseId) return;
+  // 2. Fetch students and saved lectures when the course or date changes
+  const loadStudents = async () => {
+    if (!selectedCourseId || !selectedDate) return;
     setLoadingStudents(true);
-    api(`/attendance/${selectedCourseId}/students`)
-      .then(res => {
-        setDivisionStudents(res.data.students || []);
-        setAttendanceMap({});
-      })
-      .catch(console.error)
-      .finally(() => setLoadingStudents(false));
-  }, [selectedCourseId]);
+    try {
+      const [students, lectures] = await Promise.all([
+        api(`/attendance/${selectedCourseId}/students?date=${selectedDate}`),
+        api(`/attendance/${selectedCourseId}/history`),
+      ]);
+      const list = students.data.students || [];
+      setDivisionStudents(list);
+      setHistory(lectures.data);
+      // Students on approved leave start as DL; the teacher can still mark them present
+      setAttendanceMap(Object.fromEntries(list.filter((s: any) => s.leave).map((s: any) => [s.enrollmentId, "DL"])));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingStudents(false);
+    }
+  };
+
+  useEffect(() => {
+    loadStudents();
+  }, [selectedCourseId, selectedDate]);
 
   const currentCourse = courses.find((c) => c.id === selectedCourseId);
 
@@ -58,7 +72,7 @@ export function FacultyAttendance() {
 
   const markAll = (status: "PRESENT" | "ABSENT" | "DL") => {
     const map: Record<string, "PRESENT" | "ABSENT" | "DL"> = {};
-    divisionStudents.forEach((s) => (map[s.enrollmentId] = status));
+    divisionStudents.forEach((s) => (map[s.enrollmentId] = s.leave ? "DL" : status));
     setAttendanceMap(map);
   };
 
@@ -66,27 +80,34 @@ export function FacultyAttendance() {
   const dlCount = divisionStudents.filter((s) => attendanceMap[s.enrollmentId] === "DL").length;
   const absentCount = divisionStudents.length - presentCount - dlCount;
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (anotherLecture = false) => {
     if (!selectedCourseId || divisionStudents.length === 0) return;
+    setSubmitting(true);
     
     // Build payload
-    const entries = divisionStudents.map(s => ({
-      enrollmentId: s.enrollmentId,
-      status: attendanceMap[s.enrollmentId] || "ABSENT" // default missing to ABSENT
-    }));
+    // A student on leave is sent as absent: the server records the right kind of leave
+    const entries = divisionStudents.map(s => {
+      const status = attendanceMap[s.enrollmentId] || "ABSENT"; // default missing to ABSENT
+      return { enrollmentId: s.enrollmentId, status: s.leave && status === "DL" ? "ABSENT" : status };
+    });
 
     try {
       await api(`/attendance/${selectedCourseId}/mark`, {
         method: "POST",
-        body: JSON.stringify({ entries })
+        body: JSON.stringify({ entries, date: selectedDate, anotherLecture })
       });
       setSubmitted(true);
       setTimeout(() => setSubmitted(false), 3000);
       
-      // Optionally refresh students here
-    } catch (err) {
-      console.error(err);
-      alert("Failed to submit attendance");
+      await loadStudents();
+    } catch (err: any) {
+      if (err.status === 409 && !anotherLecture) {
+        if (confirm(`${err.message}. Was there a second lecture on this day? Press OK to save another one.`)) await handleSubmit(true);
+      } else {
+        alert(err.message || "Failed to submit attendance");
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -131,6 +152,7 @@ export function FacultyAttendance() {
               <input
                 type="date"
                 value={selectedDate}
+                max={new Date().toLocaleDateString("en-CA")}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
@@ -220,7 +242,7 @@ export function FacultyAttendance() {
                     </div>
                     <div>
                       <div className="font-semibold text-slate-900 dark:text-white">{student.name}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">{student.studentId} • Current: {student.attendancePercent}%</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Current: {student.attendancePercent}%{student.leave && ` • Approved leave: ${student.leave.reason}`}</div>
                     </div>
                   </div>
                   
@@ -265,7 +287,8 @@ export function FacultyAttendance() {
           transition={{ duration: 0.4, delay: 0.3 }}
         >
           <button
-            onClick={handleSubmit}
+            onClick={() => handleSubmit()}
+            disabled={submitting || loadingStudents || divisionStudents.length === 0}
             className={`px-8 py-3.5 rounded-xl font-semibold text-white transition-all duration-300 ${
               submitted
                 ? "bg-emerald-600 shadow-lg shadow-emerald-500/25"
@@ -275,6 +298,32 @@ export function FacultyAttendance() {
             {submitted ? "✓ Attendance Submitted!" : "Submit Attendance"}
           </button>
         </motion.div>
+
+        {/* Saved lectures */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Saved Lectures</h2>
+          {history.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">No lectures saved with a date yet. Earlier lectures are included in the totals only.</p>
+          ) : (
+            <div className="overflow-x-auto max-h-80 overflow-y-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr><th className="pb-2">Date</th><th className="pb-2 text-right">Present</th><th className="pb-2 text-right">Absent</th><th className="pb-2 text-right">On leave</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-900 dark:text-white">
+                  {history.map((l) => (
+                    <tr key={l.id}>
+                      <td className="py-2">{new Date(l.date).toLocaleDateString()}</td>
+                      <td className="py-2 text-right">{l.present}</td>
+                      <td className="py-2 text-right">{l.absent}</td>
+                      <td className="py-2 text-right">{l.excused}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
     </FacultyLayout>
   );

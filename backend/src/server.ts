@@ -18,6 +18,7 @@ import marksRoutes from "./routes/marks.routes";
 import leavesRoutes from "./routes/leaves.routes";
 import configRoutes from "./routes/config.routes";
 import chatRoutes from "./routes/chat.routes";
+import portalRoutes from "./routes/portal.routes";
 import { globalErrorHandler } from "./middleware/error-handler";
 
 const app = express();
@@ -58,6 +59,7 @@ app.use("/api/marks", marksRoutes);
 app.use("/api/leaves", leavesRoutes);
 app.use("/api/config", configRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api", portalRoutes);
 
 // ─── Global Error Handler (must be last) ──────────────────
 app.use(globalErrorHandler);

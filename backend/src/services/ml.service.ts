@@ -1,6 +1,6 @@
 import prisma from "../config/prisma";
 import { httpError } from "../lib/http-error";
-import { attendancePercent, currentEnrollments, normalizeCie, summarizeStudent } from "../lib/risk";
+import { attendancePercent, CIE_TESTS, cieScore, currentEnrollments, summarizeStudent } from "../lib/risk";
 import { getThresholds } from "./config.service";
 import { isPredictionFresh } from "./prediction-cache.service";
 
@@ -22,6 +22,7 @@ export function buildMLFeatures(student: {
     dutyLeavesGranted?: number;
     exemptedLectures?: number;
     cieMarks: number | null;
+    cieAssessments: { marksObtained: number | null }[];
     offering: {
       semester?: number;
       lecturesConducted: number;
@@ -38,7 +39,7 @@ export function buildMLFeatures(student: {
   lmsEngagement?: Array<{ portalLoginsCount?: number }>;
 }) {
   // Build course metadata from ALL current semester courses
-  const courseDetails: Array<{ name: string; code: string; attendance: number; cie: number }> = [];
+  const courseDetails: Array<{ name: string; code: string; attendance: number; cie: number | null }> = [];
 
   const effectiveEnrollments = currentEnrollments(student.courseEnrollments, student.currentSemester);
 
@@ -48,25 +49,28 @@ export function buildMLFeatures(student: {
       name: enrollment.offering?.course?.name || enrollment.offering?.course?.courseCode || "Unknown",
       code: enrollment.offering?.course?.courseCode || "",
       attendance: attendancePercent(enrollment, enrollment.offering?.lecturesConducted),
-      cie: normalizeCie(enrollment.cieMarks),
+      cie: cieScore(enrollment),
     });
   }
 
   // Compute aggregate averages across ALL courses
   const totalCourses = courseDetails.length || 1;
   const avgAttendance = Math.round(courseDetails.reduce((s, c) => s + c.attendance, 0) / totalCourses);
-  const avgCie = Math.round(courseDetails.reduce((s, c) => s + c.cie, 0) / totalCourses);
+  // Left out until the first test is entered; the caller does not use the model in that case
+  const scores = courseDetails.map((c) => c.cie).filter((cie) => cie !== null);
+  const avgCie = scores.length ? Math.round(scores.reduce((s, c) => s + c, 0) / scores.length) : null;
 
   // Build the 18-feature vector for XGBoost compatibility
   // Distribute aggregate values across the 6 slots so the model
   // sees a representative picture of the student's performance
+  const cieFeature = avgCie ?? 0;
   const features: Record<string, number> = {
-    OS_Attendance: avgAttendance, OS_CIE: avgCie,
-    DBMS_Attendance: avgAttendance, DBMS_CIE: avgCie,
-    SE_Attendance: avgAttendance, SE_CIE: avgCie,
-    MDM_Attendance: avgAttendance, MDM_CIE: avgCie,
-    Entrepreneurship_Attendance: avgAttendance, Entrepreneurship_CIE: avgCie,
-    ICSR_Attendance: avgAttendance, ICSR_CIE: avgCie,
+    OS_Attendance: avgAttendance, OS_CIE: cieFeature,
+    DBMS_Attendance: avgAttendance, DBMS_CIE: cieFeature,
+    SE_Attendance: avgAttendance, SE_CIE: cieFeature,
+    MDM_Attendance: avgAttendance, MDM_CIE: cieFeature,
+    Entrepreneurship_Attendance: avgAttendance, Entrepreneurship_CIE: cieFeature,
+    ICSR_Attendance: avgAttendance, ICSR_CIE: cieFeature,
     AMCAT_Logical: 0, AMCAT_Quant: 0, AMCAT_Verbal: 0, AMCAT_Domain: 0,
     Active_Backlogs: student.activeBacklogs || 0,
     Portal_Logins_Per_Month: 0,
@@ -103,15 +107,16 @@ export function buildMLFeatures(student: {
  */
 function generateRuleBasedInsight(student: any, features: any, officialLevel: string) {
   // Use the full course details computed from ALL current semester courses
-  const courseDetails: Array<{ name: string; code: string; attendance: number; cie: number }> = features._courseDetails || [];
+  const courseDetails: Array<{ name: string; code: string; attendance: number; cie: number | null }> = features._courseDetails || [];
   const avgAtt = features._avgAttendance ?? 85;
-  const avgCie = features._avgCie ?? 75;
+  const avgCie: number | null = features._avgCie;
+  const cieText = avgCie === null ? "no CIE marks entered yet" : `average CIE is ${avgCie}/100`;
   const totalCourses = features._totalCourses || courseDetails.length || 1;
   
   // Compute risk score from ACTUAL averages (all courses)
   let riskScore = 15; // base score
   if (avgAtt < 75) riskScore += (75 - avgAtt) * 2;
-  if (avgCie < 60) riskScore += (60 - avgCie) * 1.5;
+  if (avgCie !== null && avgCie < 60) riskScore += (60 - avgCie) * 1.5;
   if (features.Active_Backlogs > 0) riskScore += features.Active_Backlogs * 15;
   
   riskScore = Math.min(Math.max(Math.round(riskScore), 0), 100);
@@ -156,14 +161,14 @@ function generateRuleBasedInsight(student: any, features: any, officialLevel: st
   
   // Find weakest and strongest subjects from ALL courses
   const lowAttCourses = courseDetails.filter(c => c.attendance < 75);
-  const lowCieCourses = courseDetails.filter(c => c.cie < 40);
-  const strongCourses = courseDetails.filter(c => c.attendance >= 80 && c.cie >= 60);
+  const lowCieCourses = courseDetails.filter(c => c.cie !== null && c.cie < 40);
+  const strongCourses = courseDetails.filter(c => c.attendance >= 80 && c.cie !== null && c.cie >= 60);
   
   let insight = "";
   
   if (riskLevel === "CRITICAL") {
     insight = `${studentName} requires immediate attention (Risk Score: ${riskScore}%). `;
-    insight += `Across ${totalCourses} courses: average attendance is ${avgAtt}%, average CIE is ${avgCie}/100. `;
+    insight += `Across ${totalCourses} courses: average attendance is ${avgAtt}%, ${cieText}. `;
     if (lowAttCourses.length > 0) {
       insight += `Attendance is below 75% in ${lowAttCourses.length} courses including ${lowAttCourses.slice(0, 3).map(c => `${c.name} (${c.attendance}%)`).join(", ")}. `;
     }
@@ -176,7 +181,7 @@ function generateRuleBasedInsight(student: any, features: any, officialLevel: st
     insight += `Priority intervention required.`;
   } else if (riskLevel === "WARNING") {
     insight = `${studentName} shows early signs of academic stress (Risk Score: ${riskScore}%). `;
-    insight += `Across ${totalCourses} courses: average attendance is ${avgAtt}%, average CIE is ${avgCie}/100. `;
+    insight += `Across ${totalCourses} courses: average attendance is ${avgAtt}%, ${cieText}. `;
     if (lowAttCourses.length > 0) {
       insight += `Attendance needs improvement in ${lowAttCourses.slice(0, 3).map(c => `${c.name} (${c.attendance}%)`).join(", ")}. `;
     }
@@ -189,7 +194,7 @@ function generateRuleBasedInsight(student: any, features: any, officialLevel: st
     insight += `A mentor check-in is recommended.`;
   } else {
     insight = `${studentName} is performing well with a low risk score of ${riskScore}%. `;
-    insight += `Across ${totalCourses} courses: average attendance is ${avgAtt}%, average CIE is ${avgCie}/100. `;
+    insight += `Across ${totalCourses} courses: average attendance is ${avgAtt}%, ${cieText}. `;
     if (strongCourses.length > 0) {
       insight += `Strong in ${strongCourses.slice(0, 3).map(c => `${c.name} (${c.attendance}% att, ${c.cie} CIE)`).join("; ")}. `;
     }
@@ -201,7 +206,7 @@ function generateRuleBasedInsight(student: any, features: any, officialLevel: st
 
 const STUDENT_INCLUDE = {
   user: { select: { id: true, name: true } },
-  courseEnrollments: { include: { offering: { include: { course: true } } } },
+  courseEnrollments: { include: { offering: { include: { course: true } }, cieAssessments: CIE_TESTS } },
   externalAssessments: true,
   lmsEngagement: true,
 } as const;
@@ -236,8 +241,15 @@ async function predictAndSave(s: any, options: { withInsight: boolean; refresh?:
   let insight: string | null;
   let modelAvailable = true;
   try {
-    result = await callModel(features, false);
-    if (severity(result.riskLevel) < severity(official.status)) {
+    if (official.marks === null) {
+      // The model has no way to say "no marks yet" and would read them as zero
+      result = generateRuleBasedInsight(s, features, official.status.toUpperCase());
+    } else {
+      result = await callModel(features, false);
+    }
+    if (official.marks === null) {
+      insight = result.insight;
+    } else if (severity(result.riskLevel) < severity(official.status)) {
       result = generateRuleBasedInsight(s, features, official.status.toUpperCase());
       insight = result.insight;
     } else {

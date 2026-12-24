@@ -1,5 +1,6 @@
 import prisma from "../config/prisma";
-import { attendancePercent, normalizeCie, summarizeStudent } from "../lib/risk";
+import { redactPersonal } from "../lib/redact";
+import { attendancePercent, CIE_TESTS, cieScore, summarizeStudent } from "../lib/risk";
 import { getThresholds } from "./config.service";
 import { getPrediction } from "./ml.service";
 import { markPredictionsStale } from "./prediction-cache.service";
@@ -20,6 +21,7 @@ export async function getStudentDashboard(userId: string) {
           },
           courseEnrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               offering: {
                 include: {
                   course: true,
@@ -69,7 +71,7 @@ export async function getStudentDashboard(userId: string) {
       code: e.offering?.course?.courseCode,
       name: e.offering?.course?.name,
       attendance: attendancePercent(e, e.offering?.lecturesConducted),
-      cieMarks: normalizeCie(e.cieMarks),
+      cieMarks: cieScore(e),
       lecturesAttended: e.lecturesAttended,
       lecturesConducted: conducted,
       dutyLeaves: e.dutyLeavesGranted,
@@ -126,6 +128,7 @@ export async function getStudentFaculty(userId: string) {
         include: {
           courseEnrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               offering: {
                 include: {
                   course: true,
@@ -215,6 +218,9 @@ export async function uploadAssessment(userId: string, pdfBuffer: Buffer) {
     throw Object.assign(new Error("PDF appears to be empty or unreadable"), { statusCode: 400 });
   }
 
+  // Nothing that identifies the student leaves the college
+  const anonymousText = redactPersonal(pdfText, { name: profile.user.name, prn: profile.prnNumber });
+
   // Step 2: Extract scores using Groq LLM
   const Groq = require("groq-sdk");
   const groqApiKey = process.env.GROQ_API_KEY;
@@ -247,7 +253,7 @@ Return ONLY valid JSON in this exact format (no markdown, no backticks):
 
 Here is the extracted PDF text:
 ---
-${pdfText.substring(0, 6000)}
+${anonymousText.substring(0, 6000)}
 ---`;
 
   let extractedScores: any;
@@ -270,8 +276,7 @@ ${pdfText.substring(0, 6000)}
   }
 
   // Step 3: Generate detailed career insights
-  const studentName = profile.user?.name || "the student";
-  const insightPrompt = `You are a career counselor for an engineering student named ${studentName}.
+  const insightPrompt = `You are a career counselor for an engineering student.
 
 Assessment Scores (0-100 scale):
 - Logical Ability: ${extractedScores.logicalScore || 'N/A'}
@@ -303,7 +308,7 @@ Generate a detailed, actionable career analysis. Return ONLY valid JSON (no mark
   } catch (err: any) {
     console.error("Insight generation failed:", err.message);
     // Generate basic rule-based insights as fallback
-    insights = generateFallbackInsights(extractedScores, studentName);
+    insights = generateFallbackInsights(extractedScores, profile.user.name);
   }
 
   // Step 4: Save to database

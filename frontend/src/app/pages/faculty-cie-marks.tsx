@@ -64,8 +64,10 @@ export function FacultyCieMarks() {
     return marksMap[enrollmentId] || 0;
   };
 
-  const setMark = (enrollmentId: string, value: number) => {
-    setMarksMap((prev) => ({ ...prev, [enrollmentId]: Math.min(Math.max(0, value), maxMarks) }));
+  const setMark = (enrollmentId: string, text: string) => {
+    const value = parseInt(text);
+    const mark = Number.isNaN(value) ? null : Math.min(Math.max(0, value), maxMarks);
+    setMarksMap((prev) => ({ ...prev, [enrollmentId]: mark }));
     setSaved(false);
   };
 
@@ -74,24 +76,29 @@ export function FacultyCieMarks() {
     return mark > maxMarks || mark < 0;
   };
 
-  const avgMarks = divisionStudents.length
-    ? Math.round(divisionStudents.reduce((sum, s) => sum + getMark(s.enrollmentId), 0) / divisionStudents.length)
+  const entered = divisionStudents.filter(s => marksMap[s.enrollmentId] != null);
+  const avgMarks = entered.length
+    ? Math.round(entered.reduce((sum, s) => sum + getMark(s.enrollmentId), 0) / entered.length)
     : 0;
 
   const handleSave = async () => {
     if (!selectedCourseId || loadingStudents) return;
 
-    // Students without a mark stay "not entered" instead of being saved as 0
+    // Only what changed. A cleared mark is sent as null, which means "not entered"
     const entries = divisionStudents
-      .filter(s => marksMap[s.enrollmentId] != null)
-      .map(s => ({ enrollmentId: s.enrollmentId, marks: marksMap[s.enrollmentId] }));
-    if (entries.length === 0) return;
+      .filter(s => (marksMap[s.enrollmentId] ?? null) !== (s.marks ?? null))
+      .map(s => ({ enrollmentId: s.enrollmentId, marks: marksMap[s.enrollmentId] ?? null }));
+    if (entries.length === 0) {
+      alert("No marks were changed.");
+      return;
+    }
 
     try {
       await api(`/marks/save`, {
         method: "POST",
         body: JSON.stringify({ entries, cieNumber: selectedCie })
       });
+      setDivisionStudents(prev => prev.map(s => ({ ...s, marks: marksMap[s.enrollmentId] ?? null })));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err: any) {
@@ -105,7 +112,7 @@ export function FacultyCieMarks() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">CIE Marks</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Upload or enter CIE marks for your courses</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Enter 0 for a student who was absent. Leave the box empty if the test has not been held.</p>
         </div>
 
         {/* Filters */}
@@ -233,7 +240,7 @@ export function FacultyCieMarks() {
                             min={0}
                             max={maxMarks}
                             value={marksMap[student.enrollmentId] ?? ""}
-                            onChange={(e) => setMark(student.enrollmentId, parseInt(e.target.value) || 0)}
+                            onChange={(e) => setMark(student.enrollmentId, e.target.value)}
                             className={`w-20 px-3 py-2 rounded-xl border text-center font-bold text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                               isInvalid(student.enrollmentId)
                                 ? "border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400"

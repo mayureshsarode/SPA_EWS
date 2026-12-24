@@ -17,8 +17,8 @@ export function FacultySettings() {
   const [name, setName] = useState(user?.name || "");
 
   // Notification toggles
-  const [notifyAttendance, setNotifyAttendance] = useState(true);
-  const [notifyMarks, setNotifyMarks] = useState(false);
+  const [notifyAttendance, setNotifyAttendance] = useState(user?.notificationPrefs?.attendance !== false);
+  const [notifyMarks, setNotifyMarks] = useState(user?.notificationPrefs?.marks !== false);
 
   // Security form
   const [currentPassword, setCurrentPassword] = useState("");

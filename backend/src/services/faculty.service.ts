@@ -1,5 +1,5 @@
 import prisma from "../config/prisma";
-import { attendancePercent, normalizeCie, riskStatus, summarizeStudent } from "../lib/risk";
+import { attendancePercent, CIE_TESTS, cieScore, riskStatus, summarizeStudent } from "../lib/risk";
 import { getThresholds } from "./config.service";
 import { getPrediction } from "./ml.service";
 
@@ -18,6 +18,7 @@ export async function getFacultyDashboard(userId: string) {
               course: true,
               enrollments: {
                 include: {
+                  cieAssessments: CIE_TESTS,
                   student: {
                     include: { user: { select: { id: true, name: true, email: true } } },
                   },
@@ -31,6 +32,7 @@ export async function getFacultyDashboard(userId: string) {
               user: { select: { id: true, name: true, email: true } },
               courseEnrollments: {
                 include: {
+                  cieAssessments: CIE_TESTS,
                   offering: { include: { course: true } },
                 },
               },
@@ -53,7 +55,7 @@ export async function getFacultyDashboard(userId: string) {
     const counts = { safe: 0, warning: 0, critical: 0 };
     for (const e of o.enrollments) {
       const attPct = attendancePercent(e, o.lecturesConducted);
-      counts[riskStatus(attPct, normalizeCie(e.cieMarks), thresholds)]++;
+      counts[riskStatus(attPct, cieScore(e), thresholds)]++;
     }
     return {
       id: o.id,
@@ -77,7 +79,7 @@ export async function getFacultyDashboard(userId: string) {
   const taughtIds = [...new Set(profile.courseOfferings.flatMap((o) => o.enrollments.map((e) => e.studentId)))];
   const allEnrollments = await prisma.courseEnrollment.findMany({
     where: { studentId: { in: taughtIds } },
-    include: { offering: true },
+    include: { offering: true, cieAssessments: CIE_TESTS },
   });
   const byStudent = new Map<string, typeof allEnrollments>();
   for (const e of allEnrollments) {
@@ -118,7 +120,7 @@ export async function getFacultyDashboard(userId: string) {
       include: {
         user: { select: { id: true, name: true, email: true } },
         courseEnrollments: {
-          include: { offering: true }
+          include: { offering: true, cieAssessments: CIE_TESTS }
         }
       }
     });
@@ -138,6 +140,8 @@ export async function getFacultyDashboard(userId: string) {
           semester: s.currentSemester,
           isCoordinated: true
         });
+      } else {
+        studentMap.get(s.id).isCoordinated = true;
       }
     }
   }
@@ -202,6 +206,7 @@ export async function getStudentProfileForFaculty(studentUserId: string) {
           },
           courseEnrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               offering: {
                 include: {
                   course: true,
@@ -236,7 +241,7 @@ export async function getStudentProfileForFaculty(studentUserId: string) {
       code: e.offering?.course?.courseCode,
       name: e.offering?.course?.name,
       attendance: attendancePercent(e, e.offering?.lecturesConducted),
-      cieMarks: normalizeCie(e.cieMarks),
+      cieMarks: cieScore(e),
       lecturesAttended: e.lecturesAttended,
       lecturesConducted: conducted,
       faculty: e.offering?.faculty?.user?.name,
@@ -323,21 +328,24 @@ export async function getClassCoordinatorStats(userId: string) {
       include: {
         course: true,
         faculty: { include: { user: { select: { name: true } } } },
-        enrollments: { where: inDivision },
+        enrollments: { where: inDivision, include: { cieAssessments: CIE_TESTS } },
       },
     });
 
     for (const off of offerings) {
       if (off.enrollments.length === 0) continue;
 
-      let totalAtt = 0, totalMarks = 0;
+      let totalAtt = 0, totalMarks = 0, marked = 0;
       const counts = { safe: 0, warning: 0, critical: 0 };
 
       for (const e of off.enrollments) {
         const pct = attendancePercent(e, off.lecturesConducted);
-        const marks = normalizeCie(e.cieMarks);
+        const marks = cieScore(e);
         totalAtt += pct;
-        totalMarks += marks;
+        if (marks !== null) {
+          totalMarks += marks;
+          marked++;
+        }
 
         counts[riskStatus(pct, marks, thresholds)]++;
       }
@@ -350,7 +358,7 @@ export async function getClassCoordinatorStats(userId: string) {
         division: role.division,
         faculty: off.faculty?.user?.name || "Unknown",
         avgAttendance: Math.round(totalAtt / off.enrollments.length),
-        avgMarks: Math.round(totalMarks / off.enrollments.length),
+        avgMarks: marked > 0 ? Math.round(totalMarks / marked) : null,
         totalStudents: off.enrollments.length,
         criticalCount: counts.critical,
         warningCount: counts.warning,

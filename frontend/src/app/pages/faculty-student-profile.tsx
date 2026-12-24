@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router";
-import { motion, AnimatePresence } from "motion/react";
+import { useParams, useNavigate, useSearchParams } from "react-router";
+import { motion } from "motion/react";
 import {
   ChevronLeft, Loader2, User, Phone, MapPin, Building, Calendar, Bookmark,
   AlertTriangle, CheckCircle, BrainCircuit, LineChart, FileText, Download, TrendingUp, Info, Activity, Clock, Trophy, Zap
 } from "lucide-react";
 import { FacultyLayout } from "../components/faculty-layout";
+import { FollowUps } from "../components/follow-ups";
 import { api } from "../lib/api";
 
 export function FacultyStudentProfile() {
@@ -14,41 +15,20 @@ export function FacultyStudentProfile() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("overview");
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "overview");
+  const [error, setError] = useState("");
 
-  // Action log state
-  const [logs, setLogs] = useState<any[]>([]);
-  const [showLogModal, setShowLogModal] = useState(false);
-  const [logForm, setLogForm] = useState({ action: "COUNSELLING_SESSION", notes: "", followUpDate: "" });
-  const [savingLog, setSavingLog] = useState(false);
   const [mlRunning, setMlRunning] = useState(false);
 
   useEffect(() => {
     if (!studentId) return;
     setLoading(true);
-    Promise.all([
-      api(`/faculty/students/${studentId}`),
-      api(`/faculty/students/${studentId}/action-log`)
-    ]).then(([profileRes, logsRes]) => {
-      setProfile(profileRes.data || profileRes);
-      setLogs(logsRes.data || logsRes);
-    }).catch((err) => {
-      console.error("Failed to load student profile:", err);
-    }).finally(() => setLoading(false));
+    api(`/faculty/students/${studentId}`)
+      .then((res) => setProfile(res.data))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
   }, [studentId]);
-
-  const handleSaveLog = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingLog(true);
-    try {
-      await api(`/faculty/students/${studentId}/action-log`, { method: "POST", body: JSON.stringify(logForm) });
-      setShowLogModal(false);
-      setLogForm({ action: "COUNSELLING_SESSION", notes: "", followUpDate: "" });
-      const logsRes = await api(`/faculty/students/${studentId}/action-log`);
-      setLogs(logsRes.data);
-    } catch (err: any) { alert(err.message); }
-    finally { setSavingLog(false); }
-  }
 
   const handleRunML = async () => {
     if (!studentId) return;
@@ -84,7 +64,7 @@ export function FacultyStudentProfile() {
     );
   }
 
-  if (!profile) return <FacultyLayout activeItem="Dashboard"><p>Student not found</p></FacultyLayout>;
+  if (!profile) return <FacultyLayout activeItem="Dashboard"><p className="p-6 text-slate-600 dark:text-slate-300">{error || "Student not found"}</p></FacultyLayout>;
 
   return (
     <FacultyLayout activeItem="Dashboard">
@@ -132,7 +112,7 @@ export function FacultyStudentProfile() {
             </div>
             <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-4 text-center border border-slate-100 dark:border-slate-700">
                <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">AVG CIE (%)</p>
-               <p className="text-2xl font-black text-slate-900 dark:text-white">{profile.internalMarks}%</p>
+               <p className="text-2xl font-black text-slate-900 dark:text-white">{profile.internalMarks != null ? `${profile.internalMarks}%` : "—"}</p>
             </div>
           </div>
         </div>
@@ -142,7 +122,7 @@ export function FacultyStudentProfile() {
           {[
             { id: "overview", label: "Academic Overview", icon: LineChart },
             { id: "ai-insights", label: "AI Insights", icon: BrainCircuit },
-            { id: "action-log", label: "Action Log", icon: Clock },
+            { id: "follow-ups", label: "Follow-ups", icon: Clock },
             { id: "assessments", label: "External Assessments", icon: FileText }
           ].map(t => {
             const Icon = t.icon;
@@ -178,33 +158,7 @@ export function FacultyStudentProfile() {
           </div>
         )}
 
-        {activeTab === "action-log" && (
-           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
-              <div className="flex justify-between items-center mb-6">
-                 <h3 className="text-lg font-bold">Counselling & Action Log</h3>
-                 <button onClick={()=>setShowLogModal(true)} className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold flex gap-2 items-center text-sm"><FileText className="w-4 h-4"/> Add Note</button>
-              </div>
-              <div className="space-y-4 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 dark:before:via-slate-800 before:to-transparent">
-                 {logs.map((log, idx) => (
-                   <div key={log.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
-                     <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white dark:border-slate-900 bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10">
-                        <Activity className="w-4 h-4"/>
-                     </div>
-                     <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm">
-                        <div className="flex items-center justify-between mb-1">
-                           <span className="font-bold text-slate-900 dark:text-white text-sm">{log?.action?.replace("_", " ") || 'UNKNOWN ACTION'}</span>
-                           <span className="text-xs text-slate-500 font-medium">{new Date(log.createdAt).toLocaleDateString()}</span>
-                        </div>
-                        <p className="text-sm text-slate-600 dark:text-slate-300">{log?.details?.notes || 'No notes'}</p>
-                        {log?.details?.followUpDate && <p className="text-xs text-indigo-600 font-bold mt-2">Follow up: {log.details.followUpDate}</p>}
-                        <p className="text-xs text-slate-400 mt-2 text-right">- {log?.user?.name || 'System'}</p>
-                     </div>
-                   </div>
-                 ))}
-                 {logs.length === 0 && <p className="text-center text-slate-500 py-8 relative z-10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm">No action logs found for this student.</p>}
-              </div>
-           </div>
-        )}
+        {activeTab === "follow-ups" && studentId && <FollowUps studentId={studentId} />}
 
         {activeTab === "ai-insights" && (
            <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 rounded-3xl border border-indigo-500/20 p-8 shadow-2xl relative overflow-hidden">
@@ -384,41 +338,6 @@ export function FacultyStudentProfile() {
         )}
       </div>
 
-      <AnimatePresence>
-        {showLogModal && (
-          <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-             <div className="absolute inset-0 bg-slate-900/60" onClick={()=>setShowLogModal(false)}></div>
-             <motion.form onSubmit={handleSaveLog} className="relative bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl p-6 space-y-4">
-               <h2 className="text-xl font-bold mb-4">Add Action Note</h2>
-               
-               <div>
-                 <label className="block text-sm font-bold mb-1">Action Type</label>
-                 <select className="w-full border p-2 rounded-lg" value={logForm.action} onChange={e=>setLogForm({...logForm, action:e.target.value})}>
-                    <option value="COUNSELLING_SESSION">Counselling Session</option>
-                    <option value="PHONE_CALL">Phone Call Home</option>
-                    <option value="WARNING_LETTER_SENT">Warning Letter Sent</option>
-                    <option value="MENTORING_MEETING">Mentoring Meeting</option>
-                 </select>
-               </div>
-               
-               <div>
-                 <label className="block text-sm font-bold mb-1">Notes</label>
-                 <textarea required rows={4} className="w-full border p-2 rounded-lg resize-none" value={logForm.notes} onChange={e=>setLogForm({...logForm, notes:e.target.value})} placeholder="Session details..."></textarea>
-               </div>
-
-               <div>
-                 <label className="block text-sm font-bold mb-1">Follow up date (Optional)</label>
-                 <input type="date" className="w-full border p-2 rounded-lg" value={logForm.followUpDate} onChange={e=>setLogForm({...logForm, followUpDate:e.target.value})}/>
-               </div>
-
-               <div className="flex justify-end gap-3 mt-6">
-                 <button type="button" onClick={()=>setShowLogModal(false)} className="px-4 py-2 border rounded-lg">Cancel</button>
-                 <button type="submit" disabled={savingLog} className="px-4 py-2 bg-indigo-600 text-white rounded-lg">{savingLog?"Saving...":"Save Note"}</button>
-               </div>
-             </motion.form>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </FacultyLayout>
   )
 }

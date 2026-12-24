@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import {
+  getContacts,
   getConversations,
   getMessages,
   sendMessage,
@@ -13,6 +14,15 @@ import {
  */
 export async function conversations(req: Request, res: Response) {
   const data = await getConversations(req.user!.userId);
+  res.json({ success: true, data });
+}
+
+/**
+ * GET /api/chat/contacts
+ * Returns the people the current user can write to.
+ */
+export async function contacts(req: Request, res: Response) {
+  const data = await getContacts(req.user!.userId);
   res.json({ success: true, data });
 }
 

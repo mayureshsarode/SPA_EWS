@@ -80,7 +80,7 @@ def predict():
             course_details = data.get("_courseDetails", [])
             subject_breakdown = ""
             if course_details:
-                lines = [f"  - {c['name']}: {c['attendance']}% attendance, {c['cie']}/100 CIE" for c in course_details]
+                lines = [f"  - {c['name']}: {c['attendance']}% attendance, " + (f"{c['cie']}/100 CIE" if c.get('cie') is not None else "no CIE marks yet") for c in course_details]
                 subject_breakdown = "Per-subject data:\n" + "\n".join(lines)
             else:
                 # Fallback: build from feature slots

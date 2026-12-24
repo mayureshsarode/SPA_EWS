@@ -30,7 +30,6 @@ const navItems = [
   { icon: Building, label: "Departments", path: "/admin/departments" },
   { icon: BookOpen, label: "Courses", path: "/admin/courses" },
   { icon: ClipboardList, label: "Assignments", path: "/admin/assignments" },
-  { icon: AlertTriangle, label: "Alerts", path: "/admin/alerts" },
   { icon: FileText, label: "Approvals", path: "/admin/approvals" },
   { icon: ReportsIcon, label: "Reports", path: "/admin/reports" },
   { icon: Activity, label: "Audit Log", path: "/admin/audit-log" },

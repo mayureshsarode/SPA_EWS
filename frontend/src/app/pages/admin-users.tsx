@@ -87,7 +87,7 @@ export function AdminUsers() {
           <div><h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">User Management</h1></div>
           <div className="flex gap-3">
              <button onClick={handleExport} className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl font-medium flex gap-2 items-center"><Download size={18}/> Export CSV</button>
-             <button onClick={() => { setEditingUser(null); setForm({...form, password: "password123"}); setShowModal(true); }} className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-medium flex gap-2 items-center"><Plus size={18}/> Add User</button>
+             <button onClick={() => { setEditingUser(null); setForm({...form, password: ""}); setShowModal(true); }} className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-medium flex gap-2 items-center"><Plus size={18}/> Add User</button>
           </div>
         </div>
 
@@ -136,7 +136,7 @@ export function AdminUsers() {
                 <div className="grid grid-cols-2 gap-4">
                    <div><label className="block text-sm font-bold mb-1">Name</label><input required className="w-full border p-2 rounded-lg" value={form.name} onChange={e=>setForm({...form, name:e.target.value})}/></div>
                    <div><label className="block text-sm font-bold mb-1">Email</label><input type="email" required className="w-full border p-2 rounded-lg" value={form.email} onChange={e=>setForm({...form, email:e.target.value})}/></div>
-                   {!editingUser && <div className="col-span-2"><label className="block text-sm font-bold mb-1">Password</label><input required className="w-full border p-2 rounded-lg" value={form.password} onChange={e=>setForm({...form, password:e.target.value})}/></div>}
+                   {!editingUser && <div className="col-span-2"><label className="block text-sm font-bold mb-1">Password</label><input required minLength={8} placeholder="At least 8 characters" className="w-full border p-2 rounded-lg" value={form.password} onChange={e=>setForm({...form, password:e.target.value})}/></div>}
                    <div>
                      <label className="block text-sm font-bold mb-1">Role</label>
                      <select disabled={!!editingUser} className="w-full border p-2 rounded-lg" value={form.role} onChange={e=>setForm({...form, role:e.target.value as Role})}>

@@ -2,22 +2,13 @@ import prisma from "../config/prisma";
 import bcrypt from "bcrypt";
 import { csvRow } from "../lib/csv";
 import { httpError } from "../lib/http-error";
-import { attendancePercent, normalizeCie, riskStatus, summarizeStudent } from "../lib/risk";
+import { attendancePercent, CIE_TESTS, cieScore, riskStatus, summarizeStudent } from "../lib/risk";
+import { assertStrongPassword } from "../lib/login-guard";
+import { getDepartmentScope } from "./access.service";
 import { getThresholds } from "./config.service";
 import { markPredictionsStale } from "./prediction-cache.service";
 
 const USER_ROLES = ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"];
-
-/** Returns null for institution-wide admins, otherwise the only department they may manage. */
-async function getDepartmentScope(requestingUserId: string): Promise<string | null> {
-  const user = await prisma.user.findUnique({
-    where: { id: requestingUserId },
-    include: { facultyProfile: { select: { adminRole: true } } },
-  });
-  if (!user) throw httpError(401, "Account no longer exists");
-  const isSuper = user.role === "SUPER_ADMIN" || user.facultyProfile?.adminRole === "SUPER_ADMIN";
-  return isSuper ? null : user.departmentId;
-}
 
 function assertInScope(scope: string | null, departmentId: string | undefined) {
   if (scope !== null && departmentId !== scope) {
@@ -43,7 +34,7 @@ export async function getAdminDashboard() {
       prisma.department.count(),
       prisma.studentProfile.findMany({
         where: { courseEnrollments: { some: {} } },
-        select: { currentSemester: true, courseEnrollments: { include: { offering: true } } },
+        select: { currentSemester: true, courseEnrollments: { include: { offering: true, cieAssessments: CIE_TESTS } } },
       }),
       getThresholds(),
     ]);
@@ -204,6 +195,7 @@ export async function createUser(data: {
   for (const field of ["name", "email", "password", "role", "departmentId"] as const) {
     requireText(data[field], field);
   }
+  assertStrongPassword(data.password);
   const role = data.role.toUpperCase();
   if (!USER_ROLES.includes(role)) throw httpError(400, `role must be one of ${USER_ROLES.join(", ")}`);
   // Without a PRN no student profile is created, and the student's pages cannot load
@@ -421,6 +413,28 @@ export async function deleteUser(userId: string, deletedByUserId: string) {
   return { message: `User ${user.name} deleted successfully` };
 }
 
+/** Attendance per department in the last eight weeks, from the lectures saved with a date. */
+async function getWeeklyAttendance() {
+  const rows = await prisma.$queryRaw<{ week: string; code: string; percent: number }[]>`
+    SELECT to_char(date_trunc('week', l.date), 'YYYY-MM-DD') AS week, d.code,
+      (100.0 * count(*) FILTER (WHERE a.status = 'PRESENT') / count(*))::float8 AS percent
+    FROM "LectureAttendance" a
+    JOIN "Lecture" l ON l.id = a."lectureId"
+    JOIN "CourseEnrollment" e ON e.id = a."enrollmentId"
+    JOIN "StudentProfile" s ON s.id = e."studentId"
+    JOIN "User" u ON u.id = s."userId"
+    JOIN "Department" d ON d.id = u."departmentId"
+    WHERE a.status IN ('PRESENT', 'ABSENT') AND l.date >= date_trunc('week', now()) - interval '7 weeks'
+    GROUP BY 1, 2 ORDER BY 1`;
+  const weeks = new Map<string, Record<string, string | number>>();
+  for (const { week, code, percent } of rows) {
+    const entry = weeks.get(week) ?? { week };
+    entry[code] = Math.round(percent);
+    weeks.set(week, entry);
+  }
+  return [...weeks.values()];
+}
+
 /**
  * Get leadership dashboard data — cross-department analytics.
  */
@@ -434,7 +448,7 @@ export async function getLeadershipData() {
           studentProfile: {
             include: {
               courseEnrollments: {
-                include: { offering: true },
+                include: { offering: true, cieAssessments: CIE_TESTS },
               },
             },
           },
@@ -445,7 +459,8 @@ export async function getLeadershipData() {
 
   const deptData = departments.map((dept) => {
     const riskDistribution = { safe: 0, warning: 0, critical: 0 };
-    let totalAttendance = 0, totalMarks = 0, studentCount = 0;
+    const semesters: Record<number, { total: number; atRisk: number; critical: number }> = {};
+    let totalAttendance = 0, totalMarks = 0, studentCount = 0, markedCount = 0;
 
     for (const user of dept.users) {
       if (!user.studentProfile) continue;
@@ -455,8 +470,16 @@ export async function getLeadershipData() {
       studentCount++;
       const summary = summarizeStudent(enrollments, user.studentProfile.currentSemester, thresholds);
       totalAttendance += summary.attendance;
-      totalMarks += summary.marks;
+      if (summary.marks !== null) {
+        totalMarks += summary.marks;
+        markedCount++;
+      }
       riskDistribution[summary.status]++;
+
+      const cell = (semesters[user.studentProfile.currentSemester] ??= { total: 0, atRisk: 0, critical: 0 });
+      cell.total++;
+      if (summary.status !== "safe") cell.atRisk++;
+      if (summary.status === "critical") cell.critical++;
     }
 
     return {
@@ -465,13 +488,21 @@ export async function getLeadershipData() {
       name: dept.name,
       studentCount,
       avgAttendance: studentCount > 0 ? Math.round(totalAttendance / studentCount) : 0,
-      avgMarks: studentCount > 0 ? Math.round(totalMarks / studentCount) : 0,
+      avgMarks: markedCount > 0 ? Math.round(totalMarks / markedCount) : null,
       riskDistribution,
+      semesters,
     };
   });
 
+  const [attendanceByWeek, followUps] = await Promise.all([
+    getWeeklyAttendance(),
+    prisma.followUp.groupBy({ by: ["outcome"], _count: { id: true } }),
+  ]);
+
   return {
     departments: deptData,
+    attendanceByWeek,
+    followUps: Object.fromEntries(followUps.map((f) => [f.outcome, f._count.id])),
     totals: {
       totalStudents: deptData.reduce((s, d) => s + d.studentCount, 0),
       totalSafe: deptData.reduce((s, d) => s + d.riskDistribution.safe, 0),
@@ -739,79 +770,6 @@ export async function deleteDepartment(deptId: string, userId: string) {
   });
 
   return { message: `Department "${dept.name}" deleted successfully.` };
-}
-
-// ─── Alerts Engine ────────────────────────────────────────────
-
-/**
- * Auto-generate alerts from live attendance/marks data.
- * Returns students below threshold as alert records.
- */
-export async function getAlerts() {
-  const [thresholds, enrollments] = await Promise.all([
-    getThresholds(),
-    prisma.courseEnrollment.findMany({
-      include: {
-        student: { include: { user: { select: { id: true, name: true } }, courseEnrollments: { include: { offering: { include: { course: true } } } } } },
-        offering: { include: { course: true, faculty: { include: { user: { select: { name: true } } } } } },
-      },
-    }),
-  ]);
-
-  const attThreshold = thresholds.attendance_threshold;
-  const marksThreshold = thresholds.marks_threshold;
-
-  const alerts: any[] = [];
-  const seen = new Set<string>();
-
-  for (const e of enrollments) {
-    const attPct = attendancePercent(e, e.offering?.lecturesConducted);
-    const marks = normalizeCie(e.cieMarks);
-    const studentName = e.student?.user?.name || "Unknown";
-    const courseName = e.offering?.course?.name || "Unknown";
-    const faculty = e.offering?.faculty?.user?.name || "Unknown";
-
-    if (attPct < attThreshold) {
-      const key = `att-${e.studentId}-${e.offeringId}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        alerts.push({
-          id: key,
-          type: riskStatus(attPct, 100, thresholds),
-          category: "attendance",
-          title: `Low Attendance — ${studentName}`,
-          message: `${studentName}'s attendance in ${courseName} is ${attPct}% (threshold: ${attThreshold}%). Faculty: ${faculty}`,
-          student: { id: e.student?.user?.id, name: studentName },
-          course: courseName,
-          value: attPct,
-          threshold: attThreshold,
-          createdAt: new Date().toISOString(),
-        });
-      }
-    }
-
-    if (marks > 0 && marks < marksThreshold) {
-      const key = `marks-${e.studentId}-${e.offeringId}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        alerts.push({
-          id: key,
-          type: riskStatus(100, marks, thresholds),
-          category: "marks",
-          title: `Low CIE Marks — ${studentName}`,
-          message: `${studentName}'s CIE marks in ${courseName} are ${marks} (threshold: ${marksThreshold}). Faculty: ${faculty}`,
-          student: { id: e.student?.user?.id, name: studentName },
-          course: courseName,
-          value: marks,
-          threshold: marksThreshold,
-          createdAt: new Date().toISOString(),
-        });
-      }
-    }
-  }
-
-  // Sort: critical first, then warning
-  return alerts.sort((a, b) => Number(b.type === "critical") - Number(a.type === "critical"));
 }
 
 // ─── Assignments Engine ───────────────────────────────────────
@@ -1249,6 +1207,7 @@ export async function getFacultyAlerts(facultyUserId: string) {
           course: true,
           enrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               student: { include: { user: { select: { id: true, name: true } } } },
             },
           },
@@ -1265,7 +1224,7 @@ export async function getFacultyAlerts(facultyUserId: string) {
   for (const offering of profile.courseOfferings) {
     for (const e of offering.enrollments) {
       const attPct = attendancePercent(e, offering.lecturesConducted);
-      const marks = normalizeCie(e.cieMarks);
+      const marks = cieScore(e);
       const name = e.student?.user?.name || "Unknown";
 
       if (attPct < thresholds.attendance_threshold) {
@@ -1280,7 +1239,7 @@ export async function getFacultyAlerts(facultyUserId: string) {
           value: attPct,
         });
       }
-      if (marks > 0 && marks < thresholds.marks_threshold) {
+      if (marks !== null && marks < thresholds.marks_threshold) {
         alerts.push({
           id: `marks-${e.id}`,
           type: riskStatus(100, marks, thresholds),
@@ -1298,7 +1257,7 @@ export async function getFacultyAlerts(facultyUserId: string) {
   return alerts.sort((a, b) => Number(b.type === "critical") - Number(a.type === "critical"));
 }
 
-// ─── Faculty Profile & Action Log ────────────────────────────
+// ─── Faculty Profile ────────────────────────────
 
 export async function updateFacultyProfile(userId: string, data: { name?: string; designation?: string; notificationPrefs?: Record<string, boolean> }) {
   const updates: Promise<any>[] = [];
@@ -1318,46 +1277,6 @@ export async function updateFacultyProfile(userId: string, data: { name?: string
   return { message: "Profile updated successfully" };
 }
 
-export async function getStudentActionLog(studentUserId: string) {
-  const logs = await prisma.auditLog.findMany({
-    where: {
-      entityType: "StudentCounselling",
-      entityId: studentUserId,
-    },
-    include: {
-      user: { select: { name: true, role: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
-
-  return logs.map((l) => ({
-    id: l.id,
-    action: l.action,
-    details: l.details ? JSON.parse(l.details) : null,
-    user: l.user,
-    createdAt: l.createdAt,
-  }));
-}
-
-export async function addStudentActionLog(studentUserId: string, facultyUserId: string, data: {
-  action: string;
-  notes: string;
-  followUpDate?: string;
-}) {
-  const log = await prisma.auditLog.create({
-    data: {
-      action: data.action,
-      entityType: "StudentCounselling",
-      entityId: studentUserId,
-      userId: facultyUserId,
-      details: JSON.stringify({ notes: data.notes, followUpDate: data.followUpDate }),
-    },
-  });
-
-  return { id: log.id, action: log.action, createdAt: log.createdAt };
-}
-
 // ─── Faculty Export CSVs ──────────────────────────────────────
 
 export async function exportFacultyAttendanceCSV(facultyUserId: string): Promise<string> {
@@ -1369,6 +1288,7 @@ export async function exportFacultyAttendanceCSV(facultyUserId: string): Promise
           course: true,
           enrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               student: {
                 include: { user: { select: { name: true } } },
               },
@@ -1404,6 +1324,7 @@ export async function exportFacultyMarksCSV(facultyUserId: string): Promise<stri
           course: true,
           enrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               student: { include: { user: { select: { name: true } } } },
             },
           },
@@ -1435,6 +1356,7 @@ export async function exportDefaultersCSV(facultyUserId: string): Promise<string
           course: true,
           enrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               student: { include: { user: { select: { name: true } } } },
             },
           },
@@ -1453,11 +1375,11 @@ export async function exportDefaultersCSV(facultyUserId: string): Promise<string
   for (const offering of profile.courseOfferings) {
     for (const e of offering.enrollments) {
       const pct = attendancePercent(e, offering.lecturesConducted);
-      const marks = normalizeCie(e.cieMarks);
+      const marks = cieScore(e);
       const status = riskStatus(pct, marks, thresholds);
       if (status !== "safe") {
         const risk = status.toUpperCase();
-        rows.push(csvRow([e.student?.user?.name, offering.course.name, offering.course.courseCode, `${pct}%`, marks, risk]));
+        rows.push(csvRow([e.student?.user?.name, offering.course.name, offering.course.courseCode, `${pct}%`, marks ?? "Not entered", risk]));
       }
     }
   }
@@ -1466,56 +1388,3 @@ export async function exportDefaultersCSV(facultyUserId: string): Promise<string
   return [header, ...rows].join("\n");
 }
 
-/**
- * Returns a mock report history using generated events.
- */
-export async function getReports() {
-  const logs = await prisma.auditLog.findMany({
-    where: { action: "REPORT_GENERATED" },
-    include: { user: { select: { name: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
-
-  return logs.map((l) => {
-    const details = l.details ? JSON.parse(l.details as string) : {};
-    return {
-      id: l.id,
-      title: details.title || "Admin Report",
-      type: details.type || "SUMMARY",
-      date: l.createdAt,
-      generatedBy: l.user.name,
-      status: "COMPLETED",
-      fileSize: Math.floor(Math.random() * 500 + 100) + " KB",
-    };
-  });
-}
-
-/**
- * Generates a mock summary report and saves an audit log representing it.
- */
-export async function generateReport({ userId, type }: { userId: string, type: string }) {
-  await new Promise((r) => setTimeout(r, 2000)); // Simulate generation
-  const title = `Campus Wide Summary Report - ${new Date().toISOString().split("T")[0]}`;
-  
-  const log = await prisma.auditLog.create({
-    data: {
-      action: "REPORT_GENERATED",
-      entityType: "Report",
-      entityId: "generated-" + Date.now(),
-      userId,
-      details: JSON.stringify({ title, type }),
-    },
-    include: { user: { select: { name: true } } },
-  });
-
-  return {
-    id: log.id,
-    title,
-    type,
-    date: log.createdAt,
-    generatedBy: log.user.name,
-    status: "COMPLETED",
-    fileSize: "2.4 MB",
-  };
-}

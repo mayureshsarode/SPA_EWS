@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import prisma from "../config/prisma";
 
 /** Results saved before this moment used an older calculation. Move it forward when the calculation changes. */
-const CALCULATION_CHANGED_AT = new Date("2026-12-24T08:00:00Z");
+const CALCULATION_CHANGED_AT = new Date("2026-12-24T09:20:14Z");
 
 /**
  * Marks saved predictions as out of date, so they are recalculated the next time they are needed.

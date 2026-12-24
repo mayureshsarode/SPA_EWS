@@ -1,11 +1,11 @@
 import { Request, Response } from "express";
-import { loginUser, getUserById } from "../services/auth.service";
+import { loginUser, getUserById, SESSION_HOURS } from "../services/auth.service";
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  maxAge: SESSION_HOURS * 60 * 60 * 1000,
   path: "/",
 };
 

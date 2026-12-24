@@ -4,7 +4,7 @@ import { FacultyLayout } from "../components/faculty-layout";
 import { useAuth } from "../contexts/auth-context";
 import { api } from "../lib/api";
 import {
-  Users, CheckCircle, AlertTriangle, ShieldAlert, Upload, X,
+  Users, CheckCircle, AlertTriangle, ShieldAlert, X,
   FileText, CalendarDays, Send, Info, Loader2,
 } from "lucide-react";
 import { AnimatedCounter } from "../components/animated-counter";
@@ -16,6 +16,9 @@ interface SubmittedRequest {
   leaveType: LeaveType;
   reason: string;
   createdAt: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+  canResolve: boolean;
   status: string;
   student?: { name: string };
   requester?: { name: string };
@@ -48,7 +51,10 @@ export function FacultyClassCoordinator() {
     api('/faculty/me/dashboard')
       .then(res => {
         const mentees = res.data.mentees || [];
-        setDivisionStudents(mentees);
+        // Leave can be requested for mentees and for the coordinated division
+        const division = (res.data.students || []).filter((s: any) => s.isCoordinated);
+        const byId = new Map([...mentees, ...division].map((s: any) => [s.id, s]));
+        setDivisionStudents([...byId.values()].sort((a: any, b: any) => a.name.localeCompare(b.name)));
         const safe = mentees.filter((s: any) => s.status === 'safe').length;
         const warning = mentees.filter((s: any) => s.status === 'warning').length;
         const critical = mentees.filter((s: any) => s.status === 'critical').length;
@@ -81,7 +87,7 @@ export function FacultyClassCoordinator() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selectedStudents, setSelectedStudents] = useState<string[]>([]);
-  const [fileName, setFileName] = useState("");
+  const [proofLink, setProofLink] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
   const toggleStudent = (id: string) =>
@@ -104,6 +110,9 @@ export function FacultyClassCoordinator() {
           leaveType,
           reason,
           studentIds: selectedStudents,
+          dateFrom,
+          dateTo: dateTo || undefined,
+          proofDocumentUrl: proofLink || undefined,
         })
       });
       // Refresh leave requests
@@ -114,13 +123,22 @@ export function FacultyClassCoordinator() {
       setDateFrom("");
       setDateTo("");
       setSelectedStudents([]);
-      setFileName("");
+      setProofLink("");
       setShowForm(false);
       setSubmitted(true);
       setTimeout(() => setSubmitted(false), 4000);
-    } catch (err) {
-      console.error(err);
-      alert('Failed to submit leave request');
+    } catch (err: any) {
+      alert(err.message || 'Failed to submit leave request');
+    }
+  };
+
+  const resolve = async (id: string, status: "approved" | "rejected") => {
+    try {
+      await api(`/leaves/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) });
+      const res = await api("/leaves");
+      setRequests(res.data || []);
+    } catch (err: any) {
+      alert(err.message || "The request could not be updated");
     }
   };
 
@@ -218,7 +236,7 @@ export function FacultyClassCoordinator() {
                       <div className={`h-full rounded-full bg-gradient-to-r ${s.avgAttendance >= 75 ? 'from-emerald-500 to-teal-500' : s.avgAttendance >= 60 ? 'from-amber-500 to-orange-500' : 'from-rose-500 to-red-500'}`} style={{ width: `${s.avgAttendance}%` }} />
                     </div>
                     <div className="flex justify-between text-xs text-slate-500 mb-0.5">
-                      <span>CIE Avg</span><span className="font-semibold text-slate-700 dark:text-slate-300">{s.avgMarks}/100</span>
+                      <span>CIE Avg</span><span className="font-semibold text-slate-700 dark:text-slate-300">{s.avgMarks != null ? `${s.avgMarks}/100` : "Not entered"}</span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700">
                       <div className={`h-full rounded-full bg-gradient-to-r ${s.avgMarks >= 60 ? 'from-blue-500 to-cyan-500' : 'from-amber-500 to-orange-500'}`} style={{ width: `${Math.min(s.avgMarks, 100)}%` }} />
@@ -242,7 +260,7 @@ export function FacultyClassCoordinator() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: 0.4 }}
         >
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-5">My Leave Requests</h2>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-5">Leave Requests</h2>
           {requests.length === 0 ? (
             <div className="text-center py-10 text-slate-400">
               <CalendarDays className="w-10 h-10 mx-auto mb-3 opacity-40" />
@@ -256,7 +274,7 @@ export function FacultyClassCoordinator() {
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold text-sm text-slate-900 dark:text-white">{req.reason}</div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      {req.student?.name || 'Multiple students'} · {new Date(req.createdAt).toLocaleDateString()}
+                      {req.student?.name} · {req.dateFrom ? `${new Date(req.dateFrom).toLocaleDateString()}${req.dateTo !== req.dateFrom ? ` to ${new Date(req.dateTo!).toLocaleDateString()}` : ""}` : "No dates"} · Requested by {req.requester?.name}
                     </div>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${statusStyle[req.status] || statusStyle['PENDING']}`}>
@@ -265,6 +283,12 @@ export function FacultyClassCoordinator() {
                   <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${req.leaveType === "DL" ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400" : "bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-400"}`}>
                     {req.leaveType === "DL" ? "Duty Leave" : "Exemption"}
                   </span>
+                  {req.canResolve && (
+                    <div className="flex gap-2">
+                      <button onClick={() => resolve(req.id, "approved")} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Approve</button>
+                      <button onClick={() => resolve(req.id, "rejected")} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Reject</button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -322,8 +346,8 @@ export function FacultyClassCoordinator() {
                   <p className="mt-2 text-xs text-slate-400 flex items-start gap-1.5">
                     <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                     {leaveType === "DL"
-                      ? "Duty Leave grants additional lectures to the tally (counts as attended). Use for institution-sanctioned events."
-                      : "Exemption removes specific dates from the tally denominator. Use when classes were cancelled for official reasons."}
+                      ? "Lectures missed on these dates are left out of the percentage: neither present nor absent. Use for college events."
+                      : "Lectures missed on these dates are left out of the percentage. Use for other approved reasons, such as illness."}
                   </p>
                 </div>
 
@@ -370,7 +394,7 @@ export function FacultyClassCoordinator() {
                         <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
                       </div>
                     ) : divisionStudents.length === 0 ? (
-                      <div className="px-4 py-6 text-center text-sm text-slate-500">No mentees found</div>
+                      <div className="px-4 py-6 text-center text-sm text-slate-500">No students found</div>
                     ) : (
                       divisionStudents.map((s: any) => (
                         <label key={s.userId || s.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-white dark:hover:bg-slate-800 cursor-pointer transition-colors">
@@ -382,7 +406,7 @@ export function FacultyClassCoordinator() {
                           />
                           <div className="flex-1 min-w-0">
                             <span className="text-sm font-medium text-slate-900 dark:text-white">{s.name}</span>
-                            <span className="ml-2 text-xs text-slate-400">{s.prnNumber || s.id}</span>
+                            <span className="ml-2 text-xs text-slate-400">{s.division}</span>
                           </div>
                           {selectedStudents.includes(s.userId || s.id) && <CheckCircle className="w-4 h-4 text-indigo-500 flex-shrink-0" />}
                         </label>
@@ -396,15 +420,9 @@ export function FacultyClassCoordinator() {
 
                 {/* Proof Upload */}
                 <div>
-                  <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 block">Supporting Document <span className="text-slate-400">(PDF, recommended)</span></label>
-                  <label className="flex items-center gap-3 px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-400 cursor-pointer transition-colors bg-slate-50 dark:bg-slate-800/50">
-                    <input type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => setFileName(e.target.files?.[0]?.name || "")} />
-                    <Upload className="w-5 h-5 text-slate-400 flex-shrink-0" />
-                    <span className={`text-sm ${fileName ? "text-slate-900 dark:text-white font-medium" : "text-slate-400"}`}>
-                      {fileName || "Click to upload event letter or proof"}
-                    </span>
-                    {fileName && <button type="button" onClick={() => setFileName("")}><X className="w-4 h-4 text-slate-400 hover:text-rose-500" /></button>}
-                  </label>
+                  <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 block">Link to the event letter <span className="text-slate-400">(optional)</span></label>
+                  <input type="url" value={proofLink} onChange={(e) => setProofLink(e.target.value)} placeholder="https://drive.google.com/..."
+                    className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                 </div>
 
                 {/* Submit */}

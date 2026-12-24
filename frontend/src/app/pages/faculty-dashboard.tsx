@@ -34,9 +34,11 @@ interface Student {
   id: string;
   name: string;
   attendance: number;
-  internalMarks: number;
+  internalMarks: number | null;
   status: "safe" | "warning" | "critical";
   isCoordinated?: boolean;
+  semester: number;
+  division: string;
 }
 
 interface DashboardData {
@@ -61,12 +63,16 @@ export function FacultyDashboard() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [classFilter, setClassFilter] = useState<string>("all");
+  const [followUps, setFollowUps] = useState<any>(null);
 
   useEffect(() => {
     api('/faculty/me/dashboard')
       .then(res => setData(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
+    api('/faculty/me/follow-ups')
+      .then(res => setFollowUps(res.data))
+      .catch(console.error);
   }, []);
 
   const faculty = data;
@@ -81,9 +87,12 @@ export function FacultyDashboard() {
     status: s.status,
   }));
 
+  const classOf = (s: { semester: number; division: string }) => `Sem ${s.semester} · ${s.division}`;
+  const classes = [...new Set(studentsList.map(classOf))].sort();
+
   const filteredStudents = studentsList.filter((student) => {
     if (statusFilter !== "all" && student.status !== statusFilter) return false;
-    // For class filter, we might need a mapping if we have the student's courses. For now just filtering by status.
+    if (classFilter !== "all" && classOf(student) !== classFilter) return false;
     return true;
   });
 
@@ -144,6 +153,30 @@ export function FacultyDashboard() {
               )}
             </div>
           </motion.div>
+
+          {/* Mentor follow-ups */}
+          {followUps && (followUps.open.length > 0 || followUps.improved + followUps.noChange + followUps.worse > 0) && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">My Follow-ups</h2>
+                <span className="text-sm text-slate-500 dark:text-slate-400">
+                  Improved {followUps.improved} · No change {followUps.noChange} · Worse {followUps.worse}
+                </span>
+              </div>
+              {followUps.open.length === 0 && <p className="text-sm text-slate-500 dark:text-slate-400">No open follow-ups.</p>}
+              <div className="flex flex-wrap gap-2">
+                {followUps.open.slice(0, 8).map((f: any) => {
+                  const due = f.reviewDate && f.reviewDate <= new Date().toLocaleDateString("en-CA");
+                  return (
+                    <Link key={f.id} to={`/faculty/student/${f.studentId}?tab=follow-ups`} className={`px-3 py-2 rounded-xl text-sm font-medium border ${due ? "border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300" : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"}`}>
+                      {f.studentName}{f.reviewDate ? ` · ${due ? "due" : "check"} ${new Date(f.reviewDate).toLocaleDateString()}` : ""}
+                    </Link>
+                  );
+                })}
+                {followUps.open.length > 8 && <span className="px-3 py-2 text-sm text-slate-500">and {followUps.open.length - 8} more</span>}
+              </div>
+            </div>
+          )}
 
           {/* Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -245,9 +278,7 @@ export function FacultyDashboard() {
                     className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="all">All Classes</option>
-                    <option value="cs101">CS101</option>
-                    <option value="cs102">CS102</option>
-                    <option value="cs201">CS201</option>
+                    {classes.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
               </div>
@@ -302,7 +333,7 @@ export function FacultyDashboard() {
                           <span className="text-sm font-medium text-slate-900 dark:text-white">{student.attendance}%</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-white">{student.internalMarks}/100</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-white">{student.internalMarks != null ? `${student.internalMarks}/100` : "Not entered"}</td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${getStatusColor(student.status)}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${
@@ -354,7 +385,7 @@ export function FacultyDashboard() {
                     </div>
                     <div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mb-1">CIE Marks</div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-white">{student.internalMarks}/100</div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white">{student.internalMarks != null ? `${student.internalMarks}/100` : "Not entered"}</div>
                     </div>
                   </div>
                   <Link to={`/faculty/student/${student.id}`} className="w-full py-2.5 px-3 rounded-xl text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-950/50 transition-colors flex items-center justify-center gap-2">

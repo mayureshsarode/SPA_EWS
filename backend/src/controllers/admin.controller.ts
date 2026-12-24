@@ -17,7 +17,6 @@ import {
   createDepartment,
   updateDepartment,
   deleteDepartment,
-  getAlerts,
   assignMentor,
   assignClassCoordinator,
   exportUsersCSV,
@@ -29,6 +28,7 @@ import {
   assignBatchMentor,
   assignStudentToBatch,
 } from "../services/admin.service";
+import { generateReport, getReportFile, getReports } from "../services/report.service";
 
 export async function dashboard(_req: Request, res: Response) {
   const data = await getAdminDashboard();
@@ -122,11 +122,6 @@ export async function getThresholdsHandler(_req: Request, res: Response) {
   res.json({ success: true, data });
 }
 
-export async function alertsHandler(_req: Request, res: Response) {
-  const data = await getAlerts();
-  res.json({ success: true, data });
-}
-
 export async function assignMentorHandler(req: Request, res: Response) {
   const { studentUserId, mentorUserId } = req.body;
   const data = await assignMentor(studentUserId, mentorUserId, req.user!.userId);
@@ -153,16 +148,21 @@ export async function exportCoursesHandler(req: Request, res: Response) {
   res.send(csv);
 }
 
-export async function getReportsHandler(_req: Request, res: Response) {
-  const { getReports } = require("../services/admin.service");
-  const data = await getReports();
+export async function getReportsHandler(req: Request, res: Response) {
+  const data = await getReports(req.user!.userId);
   res.json({ success: true, data });
 }
 
 export async function generateReportHandler(req: Request, res: Response) {
-  const { generateReport } = require("../services/admin.service");
-  const data = await generateReport({ userId: req.user!.userId, type: req.body.type });
+  const data = await generateReport(req.user!.userId, req.body.type);
   res.status(201).json({ success: true, data });
+}
+
+export async function downloadReportHandler(req: Request, res: Response) {
+  const csv = await getReportFile(req.user!.userId, req.params.id as string);
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", "attachment; filename=report.csv");
+  res.send(csv);
 }
 
 export async function runBatchMLHandler(_req: Request, res: Response) {

@@ -17,7 +17,9 @@ import {
   auditLog,
   thresholds,
   getThresholdsHandler,
-  alertsHandler,
+  getReportsHandler,
+  generateReportHandler,
+  downloadReportHandler,
   assignMentorHandler,
   assignCCHandler,
   exportUsersHandler,
@@ -46,7 +48,6 @@ router.get("/courses", asyncHandler(courses));
 router.get("/leadership", asyncHandler(leadership));
 router.get("/audit-log", asyncHandler(auditLog));
 router.get("/thresholds", asyncHandler(getThresholdsHandler));
-// NOTE: /alerts removed - alerts only for faculty via /faculty/alerts
 
 // Export operations
 router.get("/export/users", asyncHandler(exportUsersHandler));
@@ -75,9 +76,9 @@ router.put("/assignments/mentor", asyncHandler(assignMentorHandler));
 router.put("/assignments/cc", asyncHandler(assignCCHandler));
 
 // Reports
-const { getReportsHandler, generateReportHandler } = require("../controllers/admin.controller");
 router.get("/reports", asyncHandler(getReportsHandler));
 router.post("/reports/generate", asyncHandler(generateReportHandler));
+router.get("/reports/:id/download", asyncHandler(downloadReportHandler));
 
 // ML Batch Prediction
 router.post("/ml/run-batch", asyncHandler(runBatchMLHandler));

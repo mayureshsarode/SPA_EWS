@@ -127,7 +127,7 @@ export function StudentSubjects() {
                         <div className="text-xs text-slate-500 dark:text-slate-400">Attendance</div>
                       </div>
                       <div className="text-right">
-                        <div className="text-sm font-bold text-slate-900 dark:text-white">{avg}/100</div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-white">{subject.cieMarks != null ? `${avg}/100` : "Not entered"}</div>
                         <div className="text-xs text-slate-500 dark:text-slate-400">CIE Total</div>
                       </div>
                     </div>
@@ -221,7 +221,7 @@ export function StudentSubjects() {
                                     style={{ width: `${avg}%` }}
                                   />
                                 </div>
-                                <span className="font-bold text-sm text-slate-900 dark:text-white w-12 text-right">{avg}/100</span>
+                                <span className="font-bold text-sm text-slate-900 dark:text-white w-12 text-right">{subject.cieMarks != null ? `${avg}/100` : "—"}</span>
                               </div>
                             </div>
                         </div>

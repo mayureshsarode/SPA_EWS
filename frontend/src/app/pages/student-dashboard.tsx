@@ -50,6 +50,7 @@ export function StudentDashboard() {
 
   const student = data || {};
   const currentAttendance = student.attendance ?? 0;
+  const marksEntered = student.internalMarks != null; // false until the first CIE test
   const currentMarks = student.internalMarks ?? 0;
   const status: "safe" | "warning" | "critical" = student.status || "safe";
   const studentSubjects = student.subjects || [];
@@ -257,7 +258,7 @@ export function StudentDashboard() {
               <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
                 <Target className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
               </div>
-              {currentMarks >= 60 ? (
+              {!marksEntered ? null : currentMarks >= 60 ? (
                 <div className="flex items-center gap-1 text-emerald-500 text-sm font-medium">
                   <TrendingUp className="w-4 h-4" />
                   On Track
@@ -271,7 +272,7 @@ export function StudentDashboard() {
             </div>
             <div className="mb-3">
               <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
-                <AnimatedCounter target={currentMarks} suffix="%" />
+                {marksEntered ? <AnimatedCounter target={currentMarks} suffix="%" /> : "—"}
               </div>
               <div className="text-sm text-slate-600 dark:text-slate-400">Avg CIE (%)</div>
             </div>
@@ -559,7 +560,7 @@ export function StudentDashboard() {
                     </div>
                   </div>
                 )}
-                {currentMarks < 60 && (
+                {marksEntered && currentMarks < 60 && (
                   <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/30">
                     <div className="p-2 rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/20 flex-shrink-0">
                       <Target className="w-4 h-4 text-white" />

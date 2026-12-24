@@ -6,12 +6,12 @@ import { createLeaveRequest, getLeaveRequests, updateLeaveStatus } from "../serv
  * Faculty submits a DL/Exemption request for students.
  */
 export async function submitRequest(req: Request, res: Response) {
-  const { leaveType, reason, studentIds, proofDocumentUrl } = req.body;
+  const { leaveType, reason, studentIds, proofDocumentUrl, dateFrom, dateTo } = req.body;
 
-  if (!leaveType || !reason || !studentIds?.length) {
+  if (!leaveType || !reason || !dateFrom || !Array.isArray(studentIds) || studentIds.length === 0) {
     res.status(400).json({
       success: false,
-      message: "leaveType, reason, and studentIds are required",
+      message: "leaveType, reason, dateFrom and studentIds are required",
     });
     return;
   }
@@ -21,6 +21,8 @@ export async function submitRequest(req: Request, res: Response) {
     leaveType,
     reason,
     studentIds,
+    dateFrom,
+    dateTo,
     proofDocumentUrl,
   });
   res.json({ success: true, ...result });
@@ -32,11 +34,7 @@ export async function submitRequest(req: Request, res: Response) {
  */
 export async function listRequests(req: Request, res: Response) {
   const { status } = req.query;
-  const data = await getLeaveRequests(
-    status as string | undefined,
-    req.user!.departmentId,
-    req.user!.role
-  );
+  const data = await getLeaveRequests(req.user!.userId, status as string | undefined);
   res.json({ success: true, data });
 }
 

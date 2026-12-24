@@ -12,7 +12,7 @@ interface CCStat {
   division: string;
   faculty: string;
   avgAttendance: number;
-  avgMarks: number;
+  avgMarks: number | null;
   totalStudents: number;
   criticalCount: number;
   warningCount: number;
@@ -166,7 +166,7 @@ export function FacultyClassCoordinator() {
                               <td className="p-4 font-medium text-slate-700 dark:text-slate-300">{row.faculty}</td>
                               <td className="p-4 text-xs font-semibold uppercase text-slate-500">SEM {row.semester} / {row.division}</td>
                               <td className="p-4 text-right font-bold text-slate-900 dark:text-white">{row.avgAttendance}%</td>
-                              <td className="p-4 text-right font-bold text-slate-900 dark:text-white">{row.avgMarks}/100</td>
+                              <td className="p-4 text-right font-bold text-slate-900 dark:text-white">{row.avgMarks != null ? `${row.avgMarks}/100` : "Not entered"}</td>
                               <td className="p-4 text-center">
                                 {row.criticalCount > 0 ? (
                                   <span className="inline-flex py-1 px-2.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400">

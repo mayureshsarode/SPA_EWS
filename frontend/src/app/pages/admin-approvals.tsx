@@ -22,6 +22,8 @@ interface LeaveRequest {
   proofDocumentUrl?: string;
   status: RequestStatus;
   createdAt: string;
+  dateFrom: string | null;
+  dateTo: string | null;
   resolvedAt?: string;
   requester: { id: string; name: string; email: string };
   student: { id: string; name: string; email: string };
@@ -138,7 +140,7 @@ export function AdminApprovals() {
                       </div>
                       <div className="font-semibold text-slate-900 dark:text-white truncate">{req.reason}</div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        {req.requester.name} · {new Date(req.createdAt).toLocaleDateString()}
+                        {req.requester.name} · {req.dateFrom ? `${new Date(req.dateFrom).toLocaleDateString()} to ${new Date(req.dateTo!).toLocaleDateString()}` : "No dates given"}
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
@@ -170,7 +172,7 @@ export function AdminApprovals() {
                           {/* Info Banner */}
                           <div className="flex items-start gap-2 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-400">
                             <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                            <p>Approving this request will automatically adjust <strong>Duty Leaves Granted</strong> for <strong>{req.student.name}</strong>.</p>
+                            <p>Lectures <strong>{req.student.name}</strong> misses on these dates will be left out of the attendance percentage, including lectures already saved.</p>
                           </div>
 
                           {/* Action Buttons */}

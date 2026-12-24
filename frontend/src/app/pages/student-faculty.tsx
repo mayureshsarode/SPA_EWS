@@ -74,7 +74,7 @@ export function StudentFaculty() {
                   {/* Actions */}
                   <div className="grid grid-cols-2 gap-2">
                     <Link
-                      to="/student/messages"
+                      to={`/student/messages?with=${faculty.id}`}
                       className="flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-semibold hover:shadow-lg shadow-indigo-500/20 transition-all"
                     >
                       <MessageSquare className="w-4 h-4" />
