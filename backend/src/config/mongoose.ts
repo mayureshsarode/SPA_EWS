@@ -13,10 +13,12 @@ export async function connectMongoDB() {
   }
 
   try {
+    // Atlas always uses an encrypted connection; a plain MongoDB on this computer can ask for none with ?tls=false
+    const plainLocal = /^mongodb:\/\/(localhost|127\.0\.0\.1)[:/]/.test(MONGO_URI) && MONGO_URI.includes("tls=false");
     await mongoose.connect(MONGO_URI, {
       dbName: "spa_ews",
-      tls: true,
-      tlsAllowInvalidCertificates: true, // Required for some Node.js + Atlas combos
+      // Required for some Node.js + Atlas combos
+      ...(plainLocal ? {} : { tls: true, tlsAllowInvalidCertificates: true }),
     });
     console.log("✅ MongoDB connected successfully");
   } catch (err: any) {
