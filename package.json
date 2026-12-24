@@ -6,7 +6,8 @@
   "scripts": {
     "frontend": "cd frontend && npm run dev",
     "backend": "cd backend && npm run dev",
-    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"magenta,cyan\" \"npm run backend\" \"npm run frontend\""
+    "ml": "cd ml_service && venv\\Scripts\\python app.py",
+    "dev": "concurrently -n \"BACKEND,FRONTEND,ML\" -c \"magenta,cyan,yellow\" \"npm run backend\" \"npm run frontend\" \"npm run ml\""
   },
   "repository": {
     "type": "git",

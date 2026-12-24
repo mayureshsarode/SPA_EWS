@@ -51,3 +51,8 @@ docs/WORK_CLASSIFICATION.md
 # Additional Internal Documents
 PROJECT_REPORT.md
 docs/ML_TEAM_GUIDE.md
+
+ml_service/__pycache__/
+
+# One-off debugging scripts
+backend/scratch/
