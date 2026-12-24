@@ -9,8 +9,8 @@ flowchart LR
   B -->|Prisma| P[("PostgreSQL<br/>academic data")]
   B -->|Mongoose| M[("MongoDB<br/>chat messages")]
   B -->|"POST /predict"| L["ML service<br/>Flask + XGBoost :5001"]
-  B -->|AMCAT report text| G["Groq (outside service)"]
-  L -->|student name and marks| G
+  B -->|AMCAT report text, name and PRN removed| G["Groq (outside service)"]
+  L -->|marks, without the student's name| G
 ```
 
 | Part | Main technology | Folder |
@@ -26,7 +26,7 @@ Backend requests pass through `routes` → `middleware` (login and role) → `co
 
 ```mermaid
 flowchart TD
-  A["Attendance % and CIE<br/>(total of 150, converted to 100)"] --> R{Written rule}
+  A["Attendance % and CIE<br/>(only the tests entered so far, converted to 100)"] --> R{Written rule}
   R -->|"attendance under 60 or CIE under 40"| C[Critical]
   R -->|"attendance under 75 or CIE under 60"| W[Warning]
   R -->|otherwise| S[Safe]
@@ -38,7 +38,9 @@ flowchart TD
 
 The rule is the official level. It lives in `backend/src/lib/risk.ts`, uses the current semester, and follows the limits on the admin page (75 and 60 by default; critical starts 15 points lower for attendance and 20 lower for marks). The ML level can be higher than the rule but never lower.
 
-Lectures missed on duty leave or exemption are removed from the lecture count.
+CIE counts only the tests entered so far, so tests not yet held do not lower a student. A student who was absent for a test must be given 0; a blank means "not entered".
+
+Lectures missed on duty leave or exemption are removed from the lecture count. Approving a leave request applies this automatically to the approved dates.
 
 Predictions are saved on the student and reused until marks, attendance, an assessment, the semester or the limits change.
 
@@ -60,6 +62,12 @@ erDiagram
   CourseOffering ||--o{ CourseEnrollment : has
   StudentProfile ||--o{ CourseEnrollment : takes
   CourseEnrollment ||--o{ CIEAssessment : "up to 3 tests"
+  CourseOffering ||--o{ Lecture : has
+  Lecture ||--o{ LectureAttendance : records
+  CourseEnrollment ||--o{ LectureAttendance : has
+  StudentProfile ||--o{ FollowUp : receives
+  User ||--o{ Notification : gets
+  User ||--o{ Report : generates
   StudentProfile ||--o{ ExternalAssessment : "AMCAT results"
   StudentProfile ||--o| AcademicHistory : has
   StudentProfile ||--o{ LMSEngagement : has
@@ -70,9 +78,10 @@ erDiagram
 
 Points to remember:
 
-- `CourseEnrollment.cieMarks` is the **sum of three tests, out of 150**. Use `normalizeCie()` before comparing it with a limit.
+- `CourseEnrollment.cieMarks` is the **sum of three tests, out of 150**. Use `cieScore()` in `lib/risk.ts`, which looks at the separate tests, before comparing it with a limit.
 - `CourseOffering.divisionTarget` can be one division, a comma-separated list, or `ALL`.
-- Attendance is stored only as counts, so past lectures cannot be listed or corrected.
+- Each lecture is saved with its date and every student's status. The counts on `CourseEnrollment` are kept alongside for speed and also include lectures from before this was added.
+- A saved lecture cannot be edited yet.
 
 ## API areas
 
@@ -80,11 +89,16 @@ Points to remember:
 |---|---|---|
 | `/api/auth` | Everyone | Sign in, sign out, password, OTP |
 | `/api/students` | Student | Own dashboard, faculty and assessments |
-| `/api/faculty` | Faculty, admin, super admin | Dashboard, alerts, student profiles, exports |
+| `/api/faculty` | Faculty, admin, super admin | Dashboard, alerts, student profiles, follow-ups, exports |
 | `/api/attendance`, `/api/marks` | Faculty, own courses only | Attendance and CIE marks |
 | `/api/leaves` | Faculty, admin, super admin | Requests; only an HOD or admin can approve |
-| `/api/admin` | Admin, super admin | Users, courses, departments, assignments, batches, ML run |
+| `/api/admin` | Admin, super admin | Users, courses, departments, assignments, batches, reports, ML run |
 | `/api/config` | Any signed-in user to read | Thresholds |
-| `/api/chat` | Any signed-in user | Messages |
+| `/api/chat` | Any signed-in user, allowed contacts only | Messages |
+| `/api/notifications`, `/api/search` | Any signed-in user | Own notifications; search limited to what the user may see |
 
-Every tested route is listed in [the API test results](API_TEST_RESULTS.md).
+A student's full profile opens only for their mentor, class coordinator, own teachers, the HOD of their department and admins. The rule is in `backend/src/services/access.service.ts`.
+
+Five wrong passwords lock an account for 15 minutes. The count is kept in the backend's memory, so it resets on restart.
+
+The main rules are tested by `backend/tests/api.js`, which runs on GitHub for every push.

@@ -2,7 +2,7 @@
 
 Tested on Windows 11 with Node 22 and Python 3.13.
 
-> **Warning:** `npm run db:seed` and the `seed-01-setup.ts` script erase the database named in `DATABASE_URL`. Never run them while it points to the shared Supabase database.
+> **Warning:** the seed scripts erase data. They refuse to run unless `DATABASE_URL` points to a database on your own computer.
 
 ## 1. Install
 
@@ -11,10 +11,8 @@ npm install
 npm install --prefix backend
 npm install --prefix frontend
 python -m venv ml_service/venv
-ml_service/venv/Scripts/python -m pip install flask==3.1.3 flask-cors==6.0.2 xgboost==3.2.0 scikit-learn==1.8.0 pandas==3.0.2 groq==1.2.0 python-dotenv==1.2.2 pytest==9.1.1
+ml_service/venv/Scripts/python -m pip install -r ml_service/requirements.txt
 ```
-
-The Python versions are the ones in use now; there is no `requirements.txt` yet.
 
 ## 2. Settings
 
@@ -33,13 +31,15 @@ Create `backend/.env`. Never commit it.
 
 ## 3. Database
 
-The backend always connects to PostgreSQL with SSL and to MongoDB with TLS, so a plain local server is refused until SSL is enabled on it.
+PostgreSQL on your own computer is used without SSL; any other address uses SSL. For a plain MongoDB on your computer, add `?tls=false` to `MONGO_URI`.
 
-The migrations are incomplete, so create the tables of an **empty local database** from the schema. Run these inside `backend`:
+No PostgreSQL installed? `npm run db` starts a private one on port 5433 and prints its address.
+
+Create the tables from the migrations. Run these inside `backend`:
 
 ```powershell
 npx prisma generate
-npx prisma db push
+npx prisma migrate deploy
 ```
 
 Then fill it with test data, in this order:
@@ -48,12 +48,12 @@ Then fill it with test data, in this order:
 npx tsx prisma/seed-01-setup.ts
 npx tsx prisma/seed-02-faculty.ts
 npx tsx prisma/seed-03-courses.ts
-npx tsx prisma/seed-04-students.ts
-npx tsx prisma/seed-05-enrollments.ts
+npx tsx prisma/seed-04-students.ts se1
+npx tsx prisma/seed-05-enrollments.ts se
 npx tsx prisma/seed-06-assignments.ts
 ```
 
-These seeds create past semesters only. Screens for the current semester stay empty until current enrolments are added; for this review they were added by hand to the test database.
+These seeds create past semesters only. Screens for the current semester stay empty until current enrolments are added. On a database whose name ends in `_test`, `npm run test:api` adds them.
 
 ## 4. Run
 
@@ -62,6 +62,8 @@ From the project folder:
 ```powershell
 npm run dev
 ```
+
+Use `npm run dev:local` to also start the private PostgreSQL. To show the site through a tunnel, set `ALLOWED_HOST` to the tunnel's host name first.
 
 | Service | Address |
 |---|---|
@@ -77,16 +79,17 @@ Start MongoDB before the backend. If the first connection fails, chat stays unav
 |---|---|---|
 | Backend types | `backend` | `npx tsc --noEmit` |
 | Backend unit tests | `backend` | `npm test` |
+| API tests, with the backend running on a local database named `…_test` | `backend` | `npm run test:api` |
 | Frontend build | `frontend` | `npm run build` |
 | ML tests | `ml_service` | `venv/Scripts/python -m pytest` |
 
-Name new backend tests without `.test.ts` for now, because `.gitignore` excludes that ending.
+GitHub runs all of these for every push (`.github/workflows/checks.yml`). After changing `schema.prisma`, create a migration with `npx prisma migrate dev`, or the checks fail.
 
 ## 6. Common problems
 
 | Problem | Cause |
 |---|---|
-| "The server does not support SSL connections" | Local PostgreSQL has SSL turned off |
-| Missing table `Batch` or `CIEAssessment` | The database was built from migrations; use `db push` on a local database |
+| Missing table or column | New migrations have not been applied; run `npx prisma migrate deploy` |
+| "Too many wrong attempts" | The account is locked for 15 minutes |
 | "…have a CIE total without per-test marks" when saving | Protection against losing marks. Enter that student's per-test marks in the database first |
 | AI insight says a key is required | `GROQ_API_KEY` is not set |
