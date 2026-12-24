@@ -25,13 +25,22 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function mapDbRoleToFrontend(roleStr?: string): Role {
+  if (!roleStr) return null;
+  const upper = roleStr.toUpperCase();
+  if (upper === "STUDENT") return "student";
+  if (upper === "FACULTY") return "faculty";
+  if (upper === "ADMIN" || upper === "SUPER_ADMIN") return "admin";
+  return null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // On mount: try to restore session from cookie via GET /api/auth/me
+  // On mount: try to restore session from cookie / token via GET /api/auth/me
   useEffect(() => {
     restoreSession();
   }, []);
@@ -40,9 +49,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const data = await api("/auth/me");
       setUser(data.user);
-      setRole(data.user.role.toLowerCase() as Role);
+      setRole(mapDbRoleToFrontend(data.user.role));
     } catch {
       // No valid session — user needs to log in
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem("spa_ews_token");
+      }
       setUser(null);
       setRole(null);
     } finally {
@@ -58,11 +70,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "POST",
         body: JSON.stringify({ email, password, role: selectedRole }),
       });
+
+      if (data.token && typeof localStorage !== "undefined") {
+        localStorage.setItem("spa_ews_token", data.token);
+      }
+
       setUser(data.user);
-      // Map ADMIN/SUPER_ADMIN to "admin" for frontend routing
-      const frontendRole = data.user.role === "STUDENT" ? "student"
-        : data.user.role === "FACULTY" ? "faculty"
-        : "admin";
+      const frontendRole = mapDbRoleToFrontend(data.user.role);
       setRole(frontendRole);
       return data.user;
     } catch (err: any) {
@@ -78,9 +92,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api("/auth/logout", { method: "POST" });
     } catch {
       // Ignore logout errors
+    } finally {
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem("spa_ews_token");
+      }
+      setUser(null);
+      setRole(null);
     }
-    setUser(null);
-    setRole(null);
   }
 
   return (

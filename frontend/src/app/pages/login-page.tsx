@@ -33,7 +33,7 @@ export function LoginPage() {
     setError("");
     try {
       const user = await login(email, password, role);
-      if (role === "admin" || user.role === "ADMIN") {
+      if (role === "admin" || user.role === "ADMIN" || user.role === "SUPER_ADMIN") {
         navigate("/admin");
       } else if (role === "faculty" || user.role === "FACULTY") {
         navigate("/faculty");

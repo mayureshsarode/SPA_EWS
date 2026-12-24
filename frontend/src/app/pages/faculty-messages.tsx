@@ -37,6 +37,16 @@ export function FacultyMessages() {
           status: s.riskLevel?.toLowerCase() || 'safe',
         }));
         setMenteeThreads(threads);
+        
+        const initialMsgs: Record<string, any[]> = {};
+        for (const t of threads) {
+          initialMsgs[t.id] = [
+            { from: "faculty", text: "Welcome to our mentorship thread. I'm here if you need any guidance.", time: "Start of semester" },
+            { from: "faculty", text: t.lastMessage, time: "Today, 9:00 AM" }
+          ];
+        }
+        setMessages(initialMsgs);
+
         if (!defaultStudent && threads.length > 0) {
           setSelectedId(threads[0].id);
         }

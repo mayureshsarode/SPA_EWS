@@ -22,6 +22,11 @@ export function AnimatedCounter({
 
   useEffect(() => {
     if (!isInView) return;
+    // Nothing to animate; dividing by zero steps below would show NaN
+    if (!(target > 0)) {
+      setCount(target || 0);
+      return;
+    }
 
     let start = 0;
     const end = target;

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router";
-import { api } from "../lib/api";
+import { Link, useNavigate } from "react-router";
+import { api, downloadFile } from "../lib/api";
 import { motion } from "motion/react";
 import {
   LayoutDashboard,
@@ -29,27 +29,30 @@ import { AnimatedCounter } from "../components/animated-counter";
 import { AdminLayout } from "../components/admin-layout";
 
 export function AdminDashboard() {
+  const navigate = useNavigate();
   const [attendanceThreshold, setAttendanceThreshold] = useState(75);
   const [marksThreshold, setMarksThreshold] = useState(60);
   const [stats, setStats] = useState<any>(null);
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [mlRunning, setMlRunning] = useState(false);
+  const [mlResult, setMlResult] = useState<string>("");
 
   useEffect(() => {
-    Promise.all([
+    Promise.allSettled([
       api('/admin/dashboard'),
       api('/admin/audit-log?limit=5'),
-      api('/admin/users?limit=5')
-    ]).then(([dashRes, logRes, userRes]) => {
-      setStats(dashRes.data);
-      if (logRes.data?.logs) {
-        setActivities(logRes.data.logs);
+      api('/admin/users?limit=5'),
+      api('/admin/thresholds'),
+    ]).then(([dashRes, logRes, userRes, threshRes]) => {
+      if (dashRes.status === 'fulfilled') setStats(dashRes.value.data);
+      if (logRes.status === 'fulfilled' && logRes.value.data?.logs) setActivities(logRes.value.data.logs);
+      if (userRes.status === 'fulfilled' && userRes.value.data) setUsersList(userRes.value.data.slice(0, 5));
+      if (threshRes.status === 'fulfilled' && threshRes.value.data) {
+        setAttendanceThreshold(threshRes.value.data.attendance_threshold || 75);
+        setMarksThreshold(threshRes.value.data.marks_threshold || 60);
       }
-      if (userRes.data) {
-        setUsersList(userRes.data.slice(0, 5));
-      }
-    }).catch(console.error)
-      .finally(() => setLoading(false));
+    }).finally(() => setLoading(false));
   }, []);
 
   const [usersList, setUsersList] = useState<any[]>([]);
@@ -82,7 +85,34 @@ export function AdminDashboard() {
       alert("Failed to save thresholds");
     }
   };
-  const handleExportReport = () => alert("Exporting report...");
+
+  const handleRunBatchML = async () => {
+    setMlRunning(true);
+    setMlResult("");
+    try {
+      const res = await api('/admin/ml/run-batch', { method: "POST" });
+      setMlResult(`✓ Processed ${res.data?.processed || 0} students (${res.data?.upToDate || 0} already up to date, ${res.data?.errors || 0} errors)`);
+    } catch {
+      setMlResult("✗ ML batch run failed. Check that the ML service is running.");
+    } finally {
+      setMlRunning(false);
+    }
+  };
+
+  const downloadCSV = (endpoint: string, filename: string) => {
+    downloadFile(endpoint, filename).catch(() => alert("Export failed"));
+  };
+
+  // ML health check — safe, non-blocking
+  const [mlHealthy, setMlHealthy] = useState<boolean | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    fetch("http://localhost:5001/health", { signal: controller.signal })
+      .then(r => setMlHealthy(r.ok))
+      .catch(() => setMlHealthy(false))
+      .finally(() => clearTimeout(timer));
+  }, []);
 
   const getActivityIcon = (action: string) => {
     if (action.includes("ATTENDANCE")) return { icon: BarChart3, gradient: "from-blue-500 to-cyan-500" };
@@ -413,14 +443,14 @@ export function AdminDashboard() {
 
             <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
               {[
-                { title: "Student Report", desc: "All student data", gradient: "from-indigo-500 to-violet-500" },
-                { title: "Alert Report", desc: "Active alerts", gradient: "from-rose-500 to-red-500" },
-                { title: "Performance Report", desc: "Analytics data", gradient: "from-emerald-500 to-teal-500" },
-                { title: "Custom Report", desc: "Configure export", gradient: "from-amber-500 to-orange-500" },
+                { title: "Users Export", desc: "All users CSV", gradient: "from-indigo-500 to-violet-500", endpoint: "/admin/export/users", file: "users.csv" },
+                { title: "Courses Export", desc: "All courses CSV", gradient: "from-rose-500 to-red-500", endpoint: "/admin/export/courses", file: "courses.csv" },
+                { title: "Attendance Export", desc: "Student attendance", gradient: "from-emerald-500 to-teal-500", endpoint: "/faculty/export/attendance", file: "attendance.csv" },
+                { title: "Defaulters Export", desc: "Below threshold", gradient: "from-amber-500 to-orange-500", endpoint: "/faculty/export/defaulters", file: "defaulters.csv" },
               ].map((report, i) => (
                 <motion.button
                   key={i}
-                  onClick={handleExportReport}
+                  onClick={() => downloadCSV(report.endpoint, report.file)}
                   className="group p-5 rounded-xl border-2 border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600 hover:shadow-lg dark:hover:shadow-indigo-500/5 transition-all duration-300 text-left"
                   whileHover={{ y: -4 }}
                 >
@@ -431,6 +461,26 @@ export function AdminDashboard() {
                   <div className="text-xs text-slate-500 dark:text-slate-400">{report.desc}</div>
                 </motion.button>
               ))}
+
+              {/* Run Batch ML */}
+              <motion.button
+                onClick={handleRunBatchML}
+                disabled={mlRunning}
+                className="group p-5 rounded-xl border-2 border-violet-200 dark:border-violet-800 hover:border-violet-400 dark:hover:border-violet-600 hover:shadow-lg hover:shadow-violet-500/10 transition-all duration-300 text-left disabled:opacity-60"
+                whileHover={{ y: mlRunning ? 0 : -4 }}
+              >
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm mb-3">
+                  <Activity className={`w-5 h-5 text-white ${mlRunning ? "animate-pulse" : ""}`} />
+                </div>
+                <div className="font-semibold text-slate-900 dark:text-white mb-1">{mlRunning ? "Running..." : "Run ML Batch"}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{mlResult || "Update EWS risk predictions"}</div>
+                {mlHealthy !== null && (
+                  <div className={`mt-2 flex items-center gap-1.5 text-xs font-medium ${mlHealthy ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    <span className={`w-2 h-2 rounded-full ${mlHealthy ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                    {mlHealthy ? 'ML Service Online' : 'ML Service Offline'}
+                  </div>
+                )}
+              </motion.button>
             </div>
           </motion.div>
       </div>

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Users, Search, Filter, Plus, Edit2, Trash2, Shield, MoreVertical, X, Save, Download } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
-import { api } from "../lib/api";
+import { api, downloadFile } from "../lib/api";
 
 type Role = "STUDENT" | "FACULTY" | "ADMIN";
 
@@ -54,16 +54,7 @@ export function AdminUsers() {
   const handleSearch = (e: React.FormEvent) => { e.preventDefault(); fetchUsers(); };
   
   const handleExport = () => {
-    const token = localStorage.getItem("token");
-    fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}/admin/export/users`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-    .then(r => r.text()).then(t => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([t]));
-      a.download = "users.csv";
-      a.click();
-    });
+    downloadFile("/admin/export/users", "users.csv").catch(() => alert("Export failed"));
   }
 
   const handleDelete = async (id: string, name: string) => {

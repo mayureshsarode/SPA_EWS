@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { FileText, Download, Filter, Calendar, BarChart3, Users, BookOpen, Clock, Loader2, Plus, X, Search } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
-import { api } from "../lib/api";
+import { api, downloadFile } from "../lib/api";
 
 type Report = {
   id: string;
@@ -55,17 +55,7 @@ export function AdminReports() {
   const handleDownload = (type: string) => {
     // This connects to the CSV export endpoints from P1
     const endpoint = type === 'USERS' ? '/admin/export/users' : '/admin/export/courses';
-    const token = localStorage.getItem("token");
-    fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}${endpoint}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-    .then(r => r.text())
-    .then(t => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([t]));
-      a.download = `${type.toLowerCase()}_export.csv`;
-      a.click();
-    });
+    downloadFile(endpoint, `${type.toLowerCase()}_export.csv`).catch(() => alert("Export failed"));
   };
 
   const filteredReports = reports.filter(r => {

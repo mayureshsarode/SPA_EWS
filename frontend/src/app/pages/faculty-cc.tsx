@@ -37,9 +37,11 @@ export function FacultyClassCoordinator() {
 
   // Live state
   const [divisionStudents, setDivisionStudents] = useState<any[]>([]);
+  const [ccStats, setCcStats] = useState<any[]>([]);
   const [kpis, setKpis] = useState({ total: 0, safe: 0, warning: 0, critical: 0 });
   const [requests, setRequests] = useState<SubmittedRequest[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(true);
+  const [ccLabel, setCcLabel] = useState("");
 
   useEffect(() => {
     // Fetch mentees for student selector
@@ -47,13 +49,24 @@ export function FacultyClassCoordinator() {
       .then(res => {
         const mentees = res.data.mentees || [];
         setDivisionStudents(mentees);
-        const safe = mentees.filter((s: any) => s.riskLevel === 'SAFE').length;
-        const warning = mentees.filter((s: any) => s.riskLevel === 'WARNING').length;
-        const critical = mentees.filter((s: any) => s.riskLevel === 'CRITICAL').length;
+        const safe = mentees.filter((s: any) => s.status === 'safe').length;
+        const warning = mentees.filter((s: any) => s.status === 'warning').length;
+        const critical = mentees.filter((s: any) => s.status === 'critical').length;
         setKpis({ total: mentees.length, safe, warning, critical });
       })
       .catch(console.error)
       .finally(() => setLoadingStudents(false));
+
+    // Fetch CC stats (live subject aggregates)
+    api('/faculty/me/cc-stats')
+      .then(res => {
+        const stats = res.data || [];
+        setCcStats(stats);
+        if (stats.length > 0) {
+          setCcLabel(`Sem ${stats[0].semester} Div ${stats[0].division}`);
+        }
+      })
+      .catch(console.error);
 
     // Fetch past leave requests submitted by this faculty
     api('/leaves')
@@ -119,7 +132,7 @@ export function FacultyClassCoordinator() {
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Class Coordinator Dashboard</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Division aggregate performance for {faculty?.department || "Computer Science"} · Sem 3 Div A
+              Division aggregate performance for {faculty?.department?.name || faculty?.department || "Department"} · {ccLabel || "Class Coordinator"}
             </p>
           </div>
           <button
@@ -184,33 +197,41 @@ export function FacultyClassCoordinator() {
         >
           <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-5">Subject-wise Division Aggregates</h2>
           <div className="space-y-4">
-            {[
-              { subject: "DSA", code: "CS301", attendance: 82, marks: 75, faculty: "Prof. Jane Doe" },
-              { subject: "Operating Systems", code: "CS302", attendance: 78, marks: 68, faculty: "Dr. John Smith" },
-              { subject: "DBMS", code: "CS303", attendance: 86, marks: 80, faculty: "Prof. Sarah Wilson" },
-              { subject: "Maths III", code: "MA301", attendance: 90, marks: 85, faculty: "Prof. Sarah Wilson" },
-            ].map((s, i) => (
-              <div key={i} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex flex-wrap gap-4 items-center">
-                <div className="w-40">
-                  <div className="font-semibold text-sm text-slate-900 dark:text-white">{s.subject}</div>
-                  <div className="text-xs text-slate-400 dark:text-slate-500">{s.code} · {s.faculty}</div>
-                </div>
-                <div className="flex-1 min-w-48 space-y-2">
-                  <div className="flex justify-between text-xs text-slate-500 mb-0.5">
-                    <span>Attendance</span><span className="font-semibold text-slate-700 dark:text-slate-300">{s.attendance}%</span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700">
-                    <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${s.attendance}%` }} />
-                  </div>
-                  <div className="flex justify-between text-xs text-slate-500 mb-0.5">
-                    <span>CIE Avg</span><span className="font-semibold text-slate-700 dark:text-slate-300">{s.marks}%</span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700">
-                    <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500" style={{ width: `${s.marks}%` }} />
-                  </div>
-                </div>
+            {ccStats.length === 0 ? (
+              <div className="text-center py-10 text-slate-400">
+                <FileText className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-medium">No coordinator assignments found</p>
+                <p className="text-sm">You must be assigned as a Division Coordinator by an admin to see aggregates here.</p>
               </div>
-            ))}
+            ) : (
+              ccStats.map((s: any, i: number) => (
+                <div key={s.id || i} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex flex-wrap gap-4 items-center">
+                  <div className="w-40">
+                    <div className="font-semibold text-sm text-slate-900 dark:text-white">{s.courseName}</div>
+                    <div className="text-xs text-slate-400 dark:text-slate-500">{s.courseCode} · {s.faculty}</div>
+                  </div>
+                  <div className="flex-1 min-w-48 space-y-2">
+                    <div className="flex justify-between text-xs text-slate-500 mb-0.5">
+                      <span>Attendance</span><span className="font-semibold text-slate-700 dark:text-slate-300">{s.avgAttendance}%</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700">
+                      <div className={`h-full rounded-full bg-gradient-to-r ${s.avgAttendance >= 75 ? 'from-emerald-500 to-teal-500' : s.avgAttendance >= 60 ? 'from-amber-500 to-orange-500' : 'from-rose-500 to-red-500'}`} style={{ width: `${s.avgAttendance}%` }} />
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-500 mb-0.5">
+                      <span>CIE Avg</span><span className="font-semibold text-slate-700 dark:text-slate-300">{s.avgMarks}/100</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700">
+                      <div className={`h-full rounded-full bg-gradient-to-r ${s.avgMarks >= 60 ? 'from-blue-500 to-cyan-500' : 'from-amber-500 to-orange-500'}`} style={{ width: `${Math.min(s.avgMarks, 100)}%` }} />
+                    </div>
+                  </div>
+                  <div className="flex gap-3 text-xs">
+                    <span className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-700 font-semibold">{s.totalStudents} students</span>
+                    {s.criticalCount > 0 && <span className="px-2 py-1 rounded-md bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 font-semibold">{s.criticalCount} critical</span>}
+                    {s.warningCount > 0 && <span className="px-2 py-1 rounded-md bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 font-semibold">{s.warningCount} warning</span>}
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </motion.div>
 
@@ -239,7 +260,7 @@ export function FacultyClassCoordinator() {
                     </div>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${statusStyle[req.status] || statusStyle['PENDING']}`}>
-                    {req.status?.charAt(0) + req.status?.slice(1).toLowerCase()}
+                    {(req.status || 'PENDING').charAt(0).toUpperCase() + (req.status || 'PENDING').slice(1).toLowerCase()}
                   </span>
                   <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${req.leaveType === "DL" ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400" : "bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-400"}`}>
                     {req.leaveType === "DL" ? "Duty Leave" : "Exemption"}

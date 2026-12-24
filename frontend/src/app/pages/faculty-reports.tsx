@@ -1,30 +1,8 @@
+import { downloadFile } from "../lib/api";
 import { useState } from "react";
 import { motion } from "motion/react";
 import { FileText, Download, Filter, Calendar, BarChart3, Users, BookOpen, Loader2 } from "lucide-react";
 import { FacultyLayout } from "../components/faculty-layout";
-
-// Base URL for the backend API
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
-
-function downloadCSV(endpoint: string, filename: string) {
-  const token = localStorage.getItem("token");
-  return fetch(`${API_BASE}${endpoint}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-    .then((res) => {
-      if (!res.ok) throw new Error("Export failed");
-      return res.text();
-    })
-    .then((text) => {
-      const blob = new Blob([text], { type: "text/csv" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-}
 
 const quickExports = [
   { label: "Export All Attendance (CSV)", endpoint: "/faculty/export/attendance", filename: "attendance.csv", icon: Calendar, color: "text-blue-500" },
@@ -38,7 +16,7 @@ export function FacultyReports() {
   const handleExport = async (endpoint: string, filename: string) => {
     setDownloading(endpoint);
     try {
-      await downloadCSV(endpoint, filename);
+      await downloadFile(endpoint, filename);
     } catch {
       alert("Export failed. Please try again.");
     } finally {

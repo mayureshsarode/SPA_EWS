@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Building2, Search, Plus, Edit2, Trash2, Users, BookOpen, ChevronRight, Loader2, X, Save } from "lucide-react";
+import { Building2, Search, Plus, Edit2, Trash2, Users, BookOpen, AlertTriangle, Loader2, X, Save } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
 import { api } from "../lib/api";
 
@@ -23,6 +23,25 @@ export function AdminDepartments() {
   const [editingDept, setEditingDept] = useState<Department | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: "", code: "", isFirstYear: false });
+
+  const [deleteTarget, setDeleteTarget] = useState<Department | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget || deleteConfirmText !== deleteTarget.code) return;
+    setDeleting(true);
+    try {
+      await api(`/admin/departments/${deleteTarget.id}`, { method: "DELETE" });
+      await fetchDepartments();
+      setDeleteTarget(null);
+      setDeleteConfirmText("");
+    } catch (err: any) {
+      alert(err.message || "Failed to delete department");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const fetchDepartments = () => {
     api("/admin/departments")
@@ -123,9 +142,14 @@ export function AdminDepartments() {
                       )}
                     </div>
                   </div>
-                  <button onClick={() => handleOpenEdit(dept)} className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors">
-                    <Edit2 className="w-5 h-5" />
-                  </button>
+                  <div className="flex gap-1">
+                    <button onClick={() => handleOpenEdit(dept)} className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors">
+                      <Edit2 className="w-5 h-5" />
+                    </button>
+                    <button onClick={() => { setDeleteTarget(dept); setDeleteConfirmText(""); }} className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-xl transition-colors">
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-4 border-t border-slate-100 dark:border-slate-800 pt-5">
@@ -149,6 +173,48 @@ export function AdminDepartments() {
       </div>
 
       <AnimatePresence>
+        {/* Delete confirmation modal */}
+        {deleteTarget && (
+          <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setDeleteTarget(null)} />
+            <motion.div className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/30 flex items-center justify-center">
+                  <AlertTriangle className="w-6 h-6 text-rose-600" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">Delete Department</h2>
+                  <p className="text-sm text-slate-500">This action is permanent and cannot be undone.</p>
+                </div>
+              </div>
+              <div className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 rounded-xl p-4 mb-5 text-sm text-rose-800 dark:text-rose-300">
+                Deleting <strong>{deleteTarget.name}</strong> is only possible if all users and courses have been reassigned or removed first. The system will block deletion otherwise.
+              </div>
+              <label className="block text-sm font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                Type the department code <span className="font-mono text-rose-600">{deleteTarget.code}</span> to confirm:
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={e => setDeleteConfirmText(e.target.value)}
+                placeholder={deleteTarget.code}
+                className="w-full px-4 py-2.5 border dark:border-slate-700 dark:bg-slate-800 rounded-xl mb-4 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+              <div className="flex gap-3">
+                <button type="button" onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold text-sm">Cancel</button>
+                <button
+                  type="button"
+                  onClick={handleDeleteConfirm}
+                  disabled={deleteConfirmText !== deleteTarget.code || deleting}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm disabled:opacity-50 transition-colors"
+                >
+                  {deleting ? "Deleting..." : "Delete Department"}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+
         {showModal && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowModal(false)} />

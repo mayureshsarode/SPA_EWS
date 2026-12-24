@@ -41,7 +41,7 @@ interface Student {
 
 interface DashboardData {
   name: string;
-  department: string;
+  department: { name: string; code?: string } | string;
   designation: string;
   isClassCoordinator: boolean;
   stats: {
@@ -126,7 +126,7 @@ export function FacultyDashboard() {
               </div>
               <div>
                 <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">{faculty?.name || "Prof. Jane Doe"}</h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400">{faculty?.department || "Computer Science"} • {faculty?.designation || "Associate Professor"}</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{(typeof faculty?.department === "object" ? faculty.department?.name : faculty?.department) || "Computer Science"} • {faculty?.designation || "Associate Professor"}</p>
               </div>
             </div>
             

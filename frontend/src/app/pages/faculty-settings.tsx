@@ -47,10 +47,18 @@ export function FacultySettings() {
   const handleSaveNotifications = async () => {
     setSaving(true);
     try {
-      // Store notification prefs in localStorage until backend notification system is built
-      localStorage.setItem("notif_attendance", String(notifyAttendance));
-      localStorage.setItem("notif_marks", String(notifyMarks));
+      await api("/faculty/me/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          notificationPrefs: {
+            attendance: notifyAttendance,
+            marks: notifyMarks,
+          },
+        }),
+      });
       showSuccess("Notification preferences saved!");
+    } catch (err: any) {
+      alert(err.message || "Failed to save preferences");
     } finally {
       setSaving(false);
     }

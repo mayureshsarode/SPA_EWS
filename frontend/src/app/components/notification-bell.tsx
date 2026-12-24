@@ -56,13 +56,45 @@ export function NotificationBell() {
   const location = useLocation();
 
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState(() => buildNotifications(role));
+  const [notifications, setNotifications] = useState<Notification[]>(() => {
+    const defaultNotifs = buildNotifications(role);
+    try {
+      const stored = localStorage.getItem(`notifications_${role}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        // Merge read state
+        return defaultNotifs.map(n => {
+          const storedN = parsed.find((p: any) => p.id === n.id);
+          return storedN ? { ...n, read: storedN.read } : n;
+        });
+      }
+    } catch {}
+    return defaultNotifs;
+  });
   const ref = useRef<HTMLDivElement>(null);
 
   // Rebuild when role changes
   useEffect(() => {
-    setNotifications(buildNotifications(role));
+    setNotifications((prev) => {
+      const defaultNotifs = buildNotifications(role);
+      try {
+        const stored = localStorage.getItem(`notifications_${role}`);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          return defaultNotifs.map(n => {
+            const storedN = parsed.find((p: any) => p.id === n.id);
+            return storedN ? { ...n, read: storedN.read } : n;
+          });
+        }
+      } catch {}
+      return defaultNotifs;
+    });
   }, [role]);
+
+  // Persist when changed
+  useEffect(() => {
+    localStorage.setItem(`notifications_${role}`, JSON.stringify(notifications));
+  }, [notifications, role]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const markAllRead = () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -84,6 +116,13 @@ export function NotificationBell() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const handleViewAll = () => {
+    setOpen(false);
+    if (role === "admin") navigate("/admin/alerts");
+    else if (role === "faculty") navigate("/faculty/alerts");
+    else navigate("/student/messages");
+  };
 
   return (
     <div className="relative" ref={ref}>
@@ -159,7 +198,7 @@ export function NotificationBell() {
 
             {/* Footer */}
             <div className="p-3 border-t border-slate-200 dark:border-slate-800">
-              <button className="w-full py-2 text-center text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 rounded-xl transition-colors">
+              <button onClick={handleViewAll} className="w-full py-2 text-center text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 rounded-xl transition-colors">
                 View All Notifications
               </button>
             </div>

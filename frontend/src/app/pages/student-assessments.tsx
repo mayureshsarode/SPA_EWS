@@ -78,23 +78,29 @@ export function StudentAssessments() {
   const handleProcessDocument = async () => {
     if (!file) return;
     setUploadState("uploading");
-    
-    // Simulate upload progress
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    setUploadState("analyzing");
 
     try {
-      // POST fake file approach since this is mocked
-      const res = await api("/students/me/assessments/upload", { method: "POST" });
-      setAssessments([res.data, ...assessments]);
+      // Build FormData with the actual PDF file
+      const formData = new FormData();
+      formData.append("file", file);
+
+      setUploadState("analyzing");
+
+      // Use raw fetch (not the api() helper) because FormData needs multipart/form-data
+      const result = await api("/students/me/assessments/upload", { method: "POST", body: formData });
+
+      setAssessments([result.data, ...assessments]);
       setUploadState("success");
       setTimeout(() => {
         setUploadState("idle");
         setFile(null);
-        setShowInsightsModal(res.data.id);
+        setShowInsightsModal(result.data.id);
       }, 1500);
-    } catch {
+    } catch (err: any) {
+      console.error("Assessment upload failed:", err);
+      alert("Upload failed: " + (err.message || "Unknown error"));
       setUploadState("error");
+      setTimeout(() => setUploadState("idle"), 2000);
     }
   };
 
@@ -286,16 +292,30 @@ export function StudentAssessments() {
                   </div>
                </div>
 
-               <div className="p-8 space-y-6">
+               <div className="p-8 space-y-6 max-h-[60vh] overflow-y-auto">
                  {selectedAssessment.parsedAnalysisPayload ? (
                     <div className="space-y-6">
+                       {/* Placement Readiness Badge */}
+                       {(selectedAssessment.parsedAnalysisPayload as any).placementReadiness && (
+                         <div className="bg-slate-50 dark:bg-slate-800 rounded-2xl p-4 flex items-center justify-between border border-slate-200 dark:border-slate-700">
+                           <span className="text-sm font-bold text-slate-600 dark:text-slate-300">Placement Readiness</span>
+                           <span className={`px-3 py-1 rounded-full text-xs font-black tracking-wider ${
+                             String((selectedAssessment.parsedAnalysisPayload as any).placementReadiness).startsWith("HIGH") ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" :
+                             String((selectedAssessment.parsedAnalysisPayload as any).placementReadiness).startsWith("MEDIUM") ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" :
+                             "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400"
+                           }`}>
+                             {(selectedAssessment.parsedAnalysisPayload as any).placementReadiness}
+                           </span>
+                         </div>
+                       )}
+
                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                           <div className="bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-900/30 rounded-2xl p-5">
                              <h4 className="font-bold text-emerald-800 dark:text-emerald-400 mb-3 flex items-center gap-2">
                                 <Activity className="w-4 h-4"/> Key Strengths
                              </h4>
                              <ul className="space-y-2">
-                                {selectedAssessment.parsedAnalysisPayload.strengths?.map(s => (
+                                {selectedAssessment.parsedAnalysisPayload.strengths?.map((s: string) => (
                                   <li key={s} className="text-sm font-medium text-emerald-900 dark:text-emerald-300 flex items-center gap-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-emerald-500">
                                      {s}
                                   </li>
@@ -307,7 +327,7 @@ export function StudentAssessments() {
                                 <Target className="w-4 h-4"/> Areas for Improvement
                              </h4>
                              <ul className="space-y-2">
-                                {selectedAssessment.parsedAnalysisPayload.weaknesses?.map(w => (
+                                {selectedAssessment.parsedAnalysisPayload.weaknesses?.map((w: string) => (
                                   <li key={w} className="text-sm font-medium text-rose-900 dark:text-rose-300 flex items-center gap-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-rose-500">
                                      {w}
                                   </li>
@@ -322,6 +342,34 @@ export function StudentAssessments() {
                             "{selectedAssessment.parsedAnalysisPayload.recommendation}"
                           </p>
                        </div>
+
+                       {/* Actionable Tips */}
+                       {(selectedAssessment.parsedAnalysisPayload as any).tips?.length > 0 && (
+                         <div className="bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/30 rounded-2xl p-5">
+                           <h4 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-3">💡 Preparation Tips</h4>
+                           <ul className="space-y-2">
+                             {(selectedAssessment.parsedAnalysisPayload as any).tips.map((tip: string, i: number) => (
+                               <li key={i} className="text-sm text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                                 <span className="text-amber-500 font-bold mt-0.5">{i + 1}.</span> {tip}
+                               </li>
+                             ))}
+                           </ul>
+                         </div>
+                       )}
+
+                       {/* Career Paths */}
+                       {(selectedAssessment.parsedAnalysisPayload as any).careerPaths?.length > 0 && (
+                         <div className="bg-violet-50 dark:bg-violet-900/10 border border-violet-200 dark:border-violet-900/30 rounded-2xl p-5">
+                           <h4 className="text-xs font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 mb-3">🎯 Suggested Career Paths</h4>
+                           <div className="flex flex-wrap gap-2">
+                             {(selectedAssessment.parsedAnalysisPayload as any).careerPaths.map((path: string) => (
+                               <span key={path} className="px-3 py-1.5 bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 rounded-lg text-sm font-semibold">
+                                 {path}
+                               </span>
+                             ))}
+                           </div>
+                         </div>
+                       )}
                     </div>
                  ) : (
                     <p className="text-center text-slate-500 py-8">Analysis not available for this legacy record.</p>
