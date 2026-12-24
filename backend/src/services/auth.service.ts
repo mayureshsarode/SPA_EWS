@@ -27,10 +27,11 @@ function signToken(user: TokenUser) {
   );
 }
 
+const COLLEGE_DOMAIN = "spa-ews.edu.in";
 const UNUSED_HASH = bcrypt.hashSync(randomInt(2 ** 40).toString(), 10);
 
 interface LoginInput {
-  email: string;
+  email: string; // or the part before the @, or a student's PRN
   password: string;
   role: string; // The role tab the user selected on the frontend
 }
@@ -40,15 +41,18 @@ interface LoginInput {
  */
 export async function loginUser({ email, password, role }: LoginInput) {
   if (![email, password, role].every((v) => typeof v === "string")) throw httpError(400, "Invalid request data");
-  const key = email.toLowerCase().trim();
-  assertNotLocked(key);
-  recordFailure(key); // counted before the slow check, so parallel guesses cannot pass the limit
 
-  // 1. Find the user and verify the password
-  const user = await prisma.user.findUnique({
-    where: { email: key },
+  // 1. Find the user by college email, by its first part, or by PRN, then verify the password
+  const input = email.toLowerCase().trim();
+  const user = await prisma.user.findFirst({
+    where: input.includes("@")
+      ? { email: input }
+      : { OR: [{ email: `${input}@${COLLEGE_DOMAIN}` }, { studentProfile: { prnNumber: { equals: input, mode: "insensitive" } } }] },
     include: { facultyProfile: { select: { adminRole: true } } },
   });
+  const key = user?.email ?? input; // one counter per account, whichever name was typed
+  assertNotLocked(key);
+  recordFailure(key); // counted before the slow check, so parallel guesses cannot pass the limit
   // Unknown emails do the same work, so the response time does not reveal which emails exist
   const isValid = await bcrypt.compare(password, user?.passwordHash ?? UNUSED_HASH);
   if (!user || !isValid) throw httpError(401, "Invalid email or password");

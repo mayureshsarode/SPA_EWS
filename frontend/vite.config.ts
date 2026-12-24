@@ -19,6 +19,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true, // Fail if port is in use instead of trying another
+    // To show the site through a tunnel, start it with ALLOWED_HOST=<the tunnel's host name>
+    allowedHosts: process.env.ALLOWED_HOST ? [process.env.ALLOWED_HOST] : [],
     proxy: {
       // Proxy API requests to backend
       '/api': {
