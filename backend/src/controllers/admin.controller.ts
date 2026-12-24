@@ -16,12 +16,19 @@ import {
   deleteCourse,
   createDepartment,
   updateDepartment,
-  getAlerts,
+  deleteDepartment,
   assignMentor,
   assignClassCoordinator,
   exportUsersCSV,
   exportCoursesCSV,
+  getDivisions,
+  updateDivisions,
+  getBatches,
+  autoCreateBatches,
+  assignBatchMentor,
+  assignStudentToBatch,
 } from "../services/admin.service";
+import { generateReport, getReportFile, getReports } from "../services/report.service";
 
 export async function dashboard(_req: Request, res: Response) {
   const data = await getAdminDashboard();
@@ -41,6 +48,11 @@ export async function createDepartmentHandler(req: Request, res: Response) {
 export async function updateDepartmentHandler(req: Request, res: Response) {
   const data = await updateDepartment(req.params.id as string, req.body, req.user!.userId);
   res.json({ success: true, data });
+}
+
+export async function deleteDepartmentHandler(req: Request, res: Response) {
+  const data = await deleteDepartment(req.params.id as string, req.user!.userId);
+  res.json({ success: true, ...data });
 }
 
 export async function users(req: Request, res: Response) {
@@ -110,11 +122,6 @@ export async function getThresholdsHandler(_req: Request, res: Response) {
   res.json({ success: true, data });
 }
 
-export async function alertsHandler(_req: Request, res: Response) {
-  const data = await getAlerts();
-  res.json({ success: true, data });
-}
-
 export async function assignMentorHandler(req: Request, res: Response) {
   const { studentUserId, mentorUserId } = req.body;
   const data = await assignMentor(studentUserId, mentorUserId, req.user!.userId);
@@ -127,28 +134,80 @@ export async function assignCCHandler(req: Request, res: Response) {
   res.json({ success: true, ...data });
 }
 
-export async function exportUsersHandler(_req: Request, res: Response) {
-  const csv = await exportUsersCSV();
+export async function exportUsersHandler(req: Request, res: Response) {
+  const csv = await exportUsersCSV(req.user!.userId);
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=users.csv");
   res.send(csv);
 }
 
-export async function exportCoursesHandler(_req: Request, res: Response) {
-  const csv = await exportCoursesCSV();
+export async function exportCoursesHandler(req: Request, res: Response) {
+  const csv = await exportCoursesCSV(req.user!.userId);
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=courses.csv");
   res.send(csv);
 }
 
-export async function getReportsHandler(_req: Request, res: Response) {
-  const { getReports } = require("../services/admin.service");
-  const data = await getReports();
+export async function getReportsHandler(req: Request, res: Response) {
+  const data = await getReports(req.user!.userId);
   res.json({ success: true, data });
 }
 
 export async function generateReportHandler(req: Request, res: Response) {
-  const { generateReport } = require("../services/admin.service");
-  const data = await generateReport({ userId: req.user!.userId, type: req.body.type });
+  const data = await generateReport(req.user!.userId, req.body.type);
   res.status(201).json({ success: true, data });
+}
+
+export async function downloadReportHandler(req: Request, res: Response) {
+  const csv = await getReportFile(req.user!.userId, req.params.id as string);
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", "attachment; filename=report.csv");
+  res.send(csv);
+}
+
+export async function runBatchMLHandler(_req: Request, res: Response) {
+  const { runBatchPrediction } = require("../services/ml.service");
+  const result = await runBatchPrediction();
+  res.json({ success: true, data: result });
+}
+
+// ─── Division & Batch Handlers ────────────────────────────────
+
+export async function getDivisionsHandler(req: Request, res: Response) {
+  const dept = req.params.dept as string;
+  const semester = req.query.semester ? parseInt(req.query.semester as string) : undefined;
+  const data = await getDivisions(dept, semester);
+  res.json({ success: true, data });
+}
+
+export async function updateDivisionsHandler(req: Request, res: Response) {
+  const { divisions } = req.body;
+  const data = await updateDivisions(req.params.id as string, divisions, req.user!.userId);
+  res.json({ success: true, data });
+}
+
+export async function getBatchesHandler(req: Request, res: Response) {
+  const dept = req.params.dept as string;
+  const semester = req.query.semester ? parseInt(req.query.semester as string) : undefined;
+  const division = req.query.division ? (req.query.division as string) : undefined;
+  const data = await getBatches(dept, semester, division);
+  res.json({ success: true, data });
+}
+
+export async function autoCreateBatchesHandler(req: Request, res: Response) {
+  const { departmentCode, semester, division, batchSize } = req.body;
+  const data = await autoCreateBatches(departmentCode, semester, division, batchSize || 20, req.user!.userId);
+  res.status(201).json({ success: true, data });
+}
+
+export async function assignBatchMentorHandler(req: Request, res: Response) {
+  const { batchId, mentorUserId } = req.body;
+  const data = await assignBatchMentor(batchId, mentorUserId, req.user!.userId);
+  res.json({ success: true, data });
+}
+
+export async function assignStudentToBatchHandler(req: Request, res: Response) {
+  const { studentUserId, batchId } = req.body;
+  const data = await assignStudentToBatch(studentUserId, batchId, req.user!.userId);
+  res.json({ success: true, data });
 }

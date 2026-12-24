@@ -11,7 +11,7 @@ import {
   AlertTriangle,
   ChevronRight,
 } from "lucide-react";
-import { students, faculties, departments } from "../data/mock-data";
+import { api } from "../lib/api";
 
 interface SearchResult {
   id: string;
@@ -20,62 +20,6 @@ interface SearchResult {
   route: string;
   category: "student" | "faculty" | "course" | "department";
 }
-
-// Build a flat searchable index from mock data
-function buildIndex(): SearchResult[] {
-  const results: SearchResult[] = [];
-
-  students.forEach((s) =>
-    results.push({
-      id: s.id,
-      label: s.name,
-      sublabel: `${s.department} · Sem ${s.semester} · Div ${s.division} · ${s.id}`,
-      route: `/faculty/student/${s.id}`,
-      category: "student",
-    })
-  );
-
-  faculties.forEach((f) =>
-    results.push({
-      id: f.id,
-      label: f.name,
-      sublabel: `${f.designation} · ${f.department}`,
-      route: `/admin/users`,
-      category: "faculty",
-    })
-  );
-
-  // Unique courses from all faculty
-  const seenCourses = new Set<string>();
-  faculties.forEach((f) =>
-    f.courses.forEach((c) => {
-      if (!seenCourses.has(c.courseCode)) {
-        seenCourses.add(c.courseCode);
-        results.push({
-          id: c.courseCode,
-          label: c.courseName,
-          sublabel: `${c.courseCode} · Semester ${c.semester}`,
-          route: `/admin/courses`,
-          category: "course",
-        });
-      }
-    })
-  );
-
-  departments.forEach((d) =>
-    results.push({
-      id: d.id,
-      label: d.name,
-      sublabel: `Dept ${d.code} · HOD: ${d.hod}`,
-      route: `/admin/departments`,
-      category: "department",
-    })
-  );
-
-  return results;
-}
-
-const ALL_RESULTS = buildIndex();
 
 const categoryConfig = {
   student: { icon: GraduationCap, color: "from-violet-500 to-indigo-500", label: "Student" },
@@ -88,6 +32,7 @@ export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+  const [searched, setSearched] = useState(""); // the query the results belong to
   const [highlighted, setHighlighted] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -114,20 +59,28 @@ export function GlobalSearch() {
     }
   }, [open]);
 
+  // Waits until typing pauses, and ignores answers to an older query
   useEffect(() => {
-    if (!query.trim()) {
+    setHighlighted(0);
+    setSearched("");
+    if (query.trim().length < 2) {
       setResults([]);
       return;
     }
-    const q = query.toLowerCase();
-    const filtered = ALL_RESULTS.filter(
-      (r) =>
-        r.label.toLowerCase().includes(q) ||
-        r.sublabel.toLowerCase().includes(q) ||
-        r.id.toLowerCase().includes(q)
-    ).slice(0, 8);
-    setResults(filtered);
-    setHighlighted(0);
+    let active = true;
+    const timer = setTimeout(() => {
+      api(`/search?q=${encodeURIComponent(query.trim())}`)
+        .then((res) => {
+          if (!active) return;
+          setResults(res.data);
+          setSearched(query);
+        })
+        .catch(console.error);
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   const handleSelect = (result: SearchResult) => {
@@ -157,7 +110,7 @@ export function GlobalSearch() {
         <Search className="w-4 h-4 flex-shrink-0" />
         <span className="flex-1 text-left">Search…</span>
         <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium bg-slate-200 dark:bg-slate-700 rounded border border-slate-300 dark:border-slate-600">
-          ⌘K
+          Ctrl K
         </kbd>
       </button>
 
@@ -213,7 +166,7 @@ export function GlobalSearch() {
                     const cfg = categoryConfig[r.category];
                     const Icon = cfg.icon;
                     return (
-                      <li key={r.id}>
+                      <li key={`${r.category}-${r.id}`}>
                         <button
                           onClick={() => handleSelect(r)}
                           onMouseEnter={() => setHighlighted(i)}
@@ -241,14 +194,14 @@ export function GlobalSearch() {
                     );
                   })}
                 </ul>
-              ) : query ? (
+              ) : searched ? (
                 <div className="py-12 text-center">
                   <User className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
                   <p className="text-sm text-slate-500 dark:text-slate-400">No results for <span className="font-semibold text-slate-700 dark:text-slate-300">"{query}"</span></p>
                 </div>
               ) : (
                 <div className="py-8 text-center">
-                  <p className="text-sm text-slate-400">Start typing to search students, faculty, courses, or departments.</p>
+                  <p className="text-sm text-slate-400">Type at least 2 letters. You see only the records you have access to.</p>
                   <div className="flex justify-center gap-4 mt-4">
                     {Object.entries(categoryConfig).map(([key, cfg]) => {
                       const Icon = cfg.icon;

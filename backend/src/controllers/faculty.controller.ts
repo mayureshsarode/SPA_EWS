@@ -3,12 +3,11 @@ import { getFacultyDashboard, getStudentProfileForFaculty } from "../services/fa
 import {
   getFacultyAlerts,
   updateFacultyProfile,
-  getStudentActionLog,
-  addStudentActionLog,
   exportFacultyAttendanceCSV,
   exportFacultyMarksCSV,
   exportDefaultersCSV,
 } from "../services/admin.service";
+import { addFollowUp, getFollowUps, getMyFollowUps, reviewFollowUp } from "../services/follow-up.service";
 
 export async function dashboard(req: Request, res: Response) {
   const data = await getFacultyDashboard(req.user!.userId);
@@ -31,30 +30,29 @@ export async function alertsHandler(req: Request, res: Response) {
   res.json({ success: true, data });
 }
 
-export async function attendanceHistoryHandler(req: Request, res: Response) {
-  const offeringId = req.params.offeringId;
-  // Generate random fake history data since there's no DailyAttendance table in Prisma
-  const dates = [
-    { date: "2024-03-01", present: 45, total: 50 },
-    { date: "2024-03-05", present: 48, total: 50 },
-    { date: "2024-03-08", present: 42, total: 50 },
-  ];
-  res.json({ success: true, data: dates });
-}
-
 export async function updateProfile(req: Request, res: Response) {
   const data = await updateFacultyProfile(req.user!.userId, req.body);
   res.json({ success: true, ...data });
 }
 
-export async function getActionLog(req: Request, res: Response) {
-  const data = await getStudentActionLog(req.params.id as string);
+export async function studentFollowUps(req: Request, res: Response) {
+  const data = await getFollowUps(req.params.id as string);
   res.json({ success: true, data });
 }
 
-export async function addActionLog(req: Request, res: Response) {
-  const data = await addStudentActionLog(req.params.id as string, req.user!.userId, req.body);
+export async function createFollowUp(req: Request, res: Response) {
+  const data = await addFollowUp(req.params.id as string, req.user!.userId, req.body);
   res.status(201).json({ success: true, data });
+}
+
+export async function reviewFollowUpHandler(req: Request, res: Response) {
+  const data = await reviewFollowUp(req.params.followUpId as string, req.user!.userId, req.body);
+  res.json({ success: true, ...data });
+}
+
+export async function myFollowUps(req: Request, res: Response) {
+  const data = await getMyFollowUps(req.user!.userId);
+  res.json({ success: true, data });
 }
 
 export async function exportAttendance(req: Request, res: Response) {
@@ -76,4 +74,10 @@ export async function exportDefaulters(req: Request, res: Response) {
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=defaulters.csv");
   res.send(csv);
+}
+
+export async function runStudentMLHandler(req: Request, res: Response) {
+  const { runSingleStudentPrediction } = require("../services/ml.service");
+  const result = await runSingleStudentPrediction(req.params.id as string);
+  res.json({ success: true, ...result });
 }

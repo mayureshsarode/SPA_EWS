@@ -1,8 +1,9 @@
+// Starts a private PostgreSQL for development in backend/.pgdata, on port 5433.
+// It never touches another PostgreSQL installed on this computer.
 const EmbeddedPostgres = require("embedded-postgres").default;
 const path = require("path");
 const fs = require("fs");
 const net = require("net");
-const { execSync } = require("child_process");
 
 const DB_DIR = path.join(__dirname, "../.pgdata");
 const PORT = 5433;
@@ -36,13 +37,6 @@ async function run() {
     setInterval(() => {}, 1000 * 60);
     return;
   }
-
-  // If not running, ensure no stale zombie postgres process exists
-  try {
-    if (process.platform === "win32") {
-      execSync("taskkill /f /im postgres.exe 2>nul || exit 0", { stdio: "ignore", shell: true });
-    }
-  } catch (_) {}
 
   const pg = new EmbeddedPostgres({
     databaseDir: DB_DIR,

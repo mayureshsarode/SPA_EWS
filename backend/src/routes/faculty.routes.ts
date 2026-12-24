@@ -4,15 +4,19 @@ import {
   studentProfile,
   alertsHandler,
   updateProfile,
-  getActionLog,
-  addActionLog,
+  studentFollowUps,
+  createFollowUp,
+  reviewFollowUpHandler,
+  myFollowUps,
   exportAttendance,
   exportMarks,
   exportDefaulters,
+  runStudentMLHandler,
 } from "../controllers/faculty.controller";
 import { authenticate } from "../middleware/auth";
 import { roleGuard } from "../middleware/role-guard";
 import { asyncHandler } from "../middleware/error-handler";
+import { requireStudentAccess } from "../services/access.service";
 
 const router = Router();
 
@@ -27,12 +31,18 @@ router.put("/me/profile", asyncHandler(updateProfile));
 // Alerts
 router.get("/me/alerts", asyncHandler(alertsHandler));
 
-// Student data
+// Student data: every /students/:id route is limited to the staff responsible for that student
+router.use("/students/:id", asyncHandler(requireStudentAccess));
 router.get("/students/:id", asyncHandler(studentProfile));
 
-// Student action log (counselling notes)
-router.get("/students/:id/action-log", asyncHandler(getActionLog));
-router.post("/students/:id/action-log", asyncHandler(addActionLog));
+// Mentor follow-up: what was done for a student, and whether it helped
+router.get("/students/:id/follow-ups", asyncHandler(studentFollowUps));
+router.post("/students/:id/follow-ups", asyncHandler(createFollowUp));
+router.get("/me/follow-ups", asyncHandler(myFollowUps));
+router.put("/follow-ups/:followUpId/review", asyncHandler(reviewFollowUpHandler));
+
+// ML Trigger
+router.post("/students/:id/ml", asyncHandler(runStudentMLHandler));
 
 // CSV exports
 router.get("/export/attendance", asyncHandler(exportAttendance));
@@ -40,8 +50,7 @@ router.get("/export/marks", asyncHandler(exportMarks));
 router.get("/export/defaulters", asyncHandler(exportDefaulters));
 
 // CC Stats
-const { ccStatsHandler, attendanceHistoryHandler } = require("../controllers/faculty.controller");
+const { ccStatsHandler } = require("../controllers/faculty.controller");
 router.get("/me/cc-stats", asyncHandler(ccStatsHandler));
-router.get("/attendance/:offeringId/history", asyncHandler(attendanceHistoryHandler));
 
 export default router;

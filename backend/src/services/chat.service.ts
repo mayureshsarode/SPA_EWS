@@ -1,5 +1,55 @@
+import mongoose from "mongoose";
 import { ChatMessage } from "../models/ChatMessage";
 import prisma from "../config/prisma";
+import { httpError } from "../lib/http-error";
+import { canViewStudent } from "./access.service";
+import { notify } from "./notification.service";
+import { getStudentFaculty } from "./student.service";
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+/** Without this check, every request would wait ten seconds before failing. */
+export function assertChatAvailable() {
+  if (mongoose.connection.readyState !== 1) throw httpError(503, "Chat is not available right now");
+}
+
+function chatLink(receiverRole: string, senderId: string) {
+  return `/${receiverRole === "STUDENT" ? "student" : "faculty"}/messages?with=${senderId}`;
+}
+
+/** Students write only to the staff responsible for them, and staff only to those students or other staff. */
+async function assertMayMessage(sender: { id: string; role: string }, receiver: { id: string; role: string }) {
+  if (sender.id === receiver.id) throw httpError(400, "You cannot message yourself");
+  const students = [sender, receiver].filter((u) => u.role === "STUDENT");
+  if (students.length === 0) return;
+  const staff = sender.role === "STUDENT" ? receiver : sender;
+  if (students.length === 2 || !(await canViewStudent(staff.id, students[0].id))) {
+    throw httpError(403, "You can only message your own mentor, teachers or students");
+  }
+}
+
+/** People this user can start a conversation with. */
+export async function getContacts(userId: string) {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    include: {
+      studentProfile: { include: { mentor: { include: { user: { select: { id: true, name: true } } } } } },
+      facultyProfile: { include: { mentoredStudents: { include: { user: { select: { id: true, name: true } } } } } },
+    },
+  });
+  if (user.studentProfile) {
+    const contacts = new Map<string, { id: string; name: string; about: string }>();
+    const mentor = user.studentProfile.mentor?.user;
+    if (mentor) contacts.set(mentor.id, { ...mentor, about: "Your mentor" });
+    for (const f of await getStudentFaculty(userId)) {
+      if (!contacts.has(f.id)) contacts.set(f.id, { id: f.id, name: f.name, about: f.course });
+    }
+    return [...contacts.values()];
+  }
+  return (user.facultyProfile?.mentoredStudents ?? [])
+    .map((s) => ({ ...s.user, about: `Mentee · Division ${s.division}` }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /**
  * Get all conversations for a user.
@@ -101,19 +151,18 @@ export async function sendMessage(
   receiverId: string,
   content: string
 ) {
-  if (!content.trim()) {
+  if (typeof content !== "string" || !content.trim()) {
     throw Object.assign(new Error("Message content cannot be empty"), { statusCode: 400 });
   }
+  if (content.length > MAX_MESSAGE_LENGTH) throw httpError(400, `Messages can have at most ${MAX_MESSAGE_LENGTH} characters`);
 
-  // Verify receiver exists
-  const receiver = await prisma.user.findUnique({
-    where: { id: receiverId },
-    select: { id: true, name: true },
-  });
-
-  if (!receiver) {
-    throw Object.assign(new Error("Recipient not found"), { statusCode: 404 });
-  }
+  const [sender, receiver] = await Promise.all(
+    [senderId, receiverId].map((id) =>
+      prisma.user.findUnique({ where: { id: String(id) }, select: { id: true, name: true, role: true } })
+    )
+  );
+  if (!sender || !receiver) throw httpError(404, "Recipient not found");
+  await assertMayMessage(sender, receiver);
 
   const message = await ChatMessage.create({
     senderId,
@@ -121,6 +170,13 @@ export async function sendMessage(
     content: content.trim(),
     isRead: false,
   });
+
+  // One notification per conversation until it is read, not one per message
+  const link = chatLink(receiver.role, sender.id);
+  const waiting = await prisma.notification.count({ where: { userId: receiver.id, link, readAt: null } });
+  if (waiting === 0) {
+    await notify([{ userId: receiver.id, type: "info", title: "New message", message: `${sender.name} sent you a message`, link }]);
+  }
 
   return {
     id: message._id,
@@ -145,6 +201,12 @@ export async function markAsRead(userId: string, otherUserId: string) {
     },
     { isRead: true }
   );
+
+  const reader = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true } });
+  await prisma.notification.updateMany({
+    where: { userId, link: chatLink(reader.role, otherUserId), readAt: null },
+    data: { readAt: new Date() },
+  });
 
   return { markedAsRead: result.modifiedCount };
 }

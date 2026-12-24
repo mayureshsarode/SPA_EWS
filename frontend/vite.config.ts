@@ -5,19 +5,36 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [
+    // The React and Tailwind plugins are both required for Make, even if
+    // Tailwind is not being actively used – do not remove them
     react(),
     tailwindcss(),
   ],
-
   resolve: {
     alias: {
+      // Alias @ to the src directory
       '@': path.resolve(__dirname, './src'),
     },
   },
-
-  assetsInclude: ['**/*.svg', '**/*.csv'],
-
   server: {
-    allowedHosts: ['vacation-limiting-hamilton-sponsorship.trycloudflare.com'],
+    port: 5173,
+    strictPort: true, // Fail if port is in use instead of trying another
+    // To show the site through a tunnel, start it with ALLOWED_HOST=<the tunnel's host name>
+    allowedHosts: process.env.ALLOWED_HOST ? [process.env.ALLOWED_HOST] : [],
+    proxy: {
+      // Proxy API requests to backend
+      '/api': {
+        target: 'http://localhost:5000',
+        changeOrigin: true,
+      },
+      // Proxy ML service requests
+      '/ml': {
+        target: 'http://localhost:5001',
+        changeOrigin: true,
+      },
+    },
   },
+
+  // File types to support raw imports. Never add .css, .tsx, or .ts files to this.
+  assetsInclude: ['**/*.svg', '**/*.csv'],
 })

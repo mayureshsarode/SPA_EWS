@@ -5,6 +5,7 @@ import path from "path";
 import fs from "fs";
 import bcrypt from "bcrypt";
 import dotenv from "dotenv";
+import "./guard";
 
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 

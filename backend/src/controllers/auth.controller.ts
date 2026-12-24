@@ -1,11 +1,11 @@
 import { Request, Response } from "express";
-import { loginUser, getUserById } from "../services/auth.service";
+import { loginUser, getUserById, SESSION_HOURS } from "../services/auth.service";
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  maxAge: SESSION_HOURS * 60 * 60 * 1000,
   path: "/",
 };
 
@@ -24,7 +24,7 @@ export async function login(req: Request, res: Response) {
   const { token, profile } = await loginUser({ email, password, role });
 
   res.cookie("token", token, COOKIE_OPTIONS);
-  res.json({ success: true, user: profile });
+  res.json({ success: true, user: profile, token });
 }
 
 /**
@@ -82,7 +82,7 @@ export async function verifyOtpHandler(req: Request, res: Response) {
   }
   const { token, profile } = await import("../services/auth.service").then(m => m.verifyAdminOtp(email, otp));
   res.cookie("token", token, COOKIE_OPTIONS);
-  res.json({ success: true, user: profile });
+  res.json({ success: true, user: profile, token });
 }
 
 export async function forgotPassword(req: Request, res: Response) {

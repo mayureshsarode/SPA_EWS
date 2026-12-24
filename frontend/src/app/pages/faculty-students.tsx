@@ -165,7 +165,7 @@ export function FacultyStudents() {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right whitespace-nowrap">
-                      <Link to={`/faculty/messages?studentId=${student.id}`} className="inline-block p-2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Message Student">
+                      <Link to={`/faculty/messages?with=${student.id}&name=${encodeURIComponent(student.name)}`} className="inline-block p-2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Message Student">
                         <Mail className="w-4 h-4" />
                       </Link>
                       <Link to={`/faculty/student/${student.id}`} className="inline-block p-2 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors" title="View Profile">

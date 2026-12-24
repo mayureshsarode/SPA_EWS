@@ -11,7 +11,7 @@ export function AdminSettings() {
 
   const [thresholds, setThresholds] = useState({
     attendance_threshold: 75,
-    marks_threshold: 40,
+    marks_threshold: 60,
   });
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export function AdminSettings() {
         if (res.data) {
           setThresholds({
             attendance_threshold: res.data.attendance_threshold || 75,
-            marks_threshold: res.data.marks_threshold || 40,
+            marks_threshold: res.data.marks_threshold || 60,
           });
         }
       })

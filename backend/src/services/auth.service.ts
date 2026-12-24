@@ -1,12 +1,37 @@
 import prisma from "../config/prisma";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { JWT_SECRET } from "../lib/jwt-secret";
+import { CIE_TESTS, summarizeStudent } from "../lib/risk";
+import { randomInt } from "crypto";
+import { httpError } from "../lib/http-error";
+import { assertNotLocked, assertStrongPassword, clearFailures, recordFailure } from "../lib/login-guard";
+import { getThresholds } from "./config.service";
 
-const JWT_SECRET = process.env.JWT_SECRET || "spa-ews-dev-secret";
-const TOKEN_EXPIRY = "7d";
+export const SESSION_HOURS = 24;
+
+interface TokenUser {
+  id: string;
+  role: string;
+  departmentId: string;
+  facultyProfile: { adminRole: string } | null;
+}
+
+function signToken(user: TokenUser) {
+  const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  const adminRole = isAdmin ? user.facultyProfile?.adminRole : undefined;
+  return jwt.sign(
+    { userId: user.id, role: user.role, departmentId: user.departmentId, adminRole },
+    JWT_SECRET,
+    { expiresIn: `${SESSION_HOURS}h` }
+  );
+}
+
+const COLLEGE_DOMAIN = "spa-ews.edu.in";
+const UNUSED_HASH = bcrypt.hashSync(randomInt(2 ** 40).toString(), 10);
 
 interface LoginInput {
-  email: string;
+  email: string; // or the part before the @, or a student's PRN
   password: string;
   role: string; // The role tab the user selected on the frontend
 }
@@ -15,29 +40,23 @@ interface LoginInput {
  * Validates credentials and returns a signed JWT + user profile.
  */
 export async function loginUser({ email, password, role }: LoginInput) {
-  // 1. Find user by email, raw PRN, or with/without domain
-  const cleanInput = email.toLowerCase().trim();
-  const usernameOnly = cleanInput.split("@")[0];
-  const user = await prisma.user.findFirst({
-    where: {
-      OR: [
-        { email: cleanInput },
-        { email: `${usernameOnly}@spa-ews.edu.in` },
-        { email: usernameOnly },
-        { studentProfile: { prnNumber: cleanInput } },
-        { studentProfile: { prnNumber: usernameOnly } },
-      ],
-    },
-    include: {
-      department: true,
-      studentProfile: true,
-      facultyProfile: { select: { adminRole: true } },
-    },
-  });
+  if (![email, password, role].every((v) => typeof v === "string")) throw httpError(400, "Invalid request data");
 
-  if (!user) {
-    throw Object.assign(new Error("Invalid email or password"), { statusCode: 401 });
-  }
+  // 1. Find the user by college email, by its first part, or by PRN, then verify the password
+  const input = email.toLowerCase().trim();
+  const user = await prisma.user.findFirst({
+    where: input.includes("@")
+      ? { email: input }
+      : { OR: [{ email: `${input}@${COLLEGE_DOMAIN}` }, { studentProfile: { prnNumber: { equals: input, mode: "insensitive" } } }] },
+    include: { facultyProfile: { select: { adminRole: true } } },
+  });
+  const key = user?.email ?? input; // one counter per account, whichever name was typed
+  assertNotLocked(key);
+  recordFailure(key); // counted before the slow check, so parallel guesses cannot pass the limit
+  // Unknown emails do the same work, so the response time does not reveal which emails exist
+  const isValid = await bcrypt.compare(password, user?.passwordHash ?? UNUSED_HASH);
+  if (!user || !isValid) throw httpError(401, "Invalid email or password");
+  clearFailures(key);
 
   // 2. Validate that the user's actual role matches the selected tab
   const roleMap: Record<string, string[]> = {
@@ -51,36 +70,10 @@ export async function loginUser({ email, password, role }: LoginInput) {
     throw Object.assign(new Error("Invalid role for this account"), { statusCode: 401 });
   }
 
-  // 3. Verify password
-  const isValid = await bcrypt.compare(password, user.passwordHash);
-  if (!isValid) {
-    throw Object.assign(new Error("Invalid email or password"), { statusCode: 401 });
-  }
-
-  // 4. Include adminRole if user is admin
-  let adminRole: string | undefined;
-  if (user.role === "ADMIN" || user.role === "SUPER_ADMIN") {
-    if (user.facultyProfile) {
-      adminRole = user.facultyProfile.adminRole || undefined;
-    }
-  }
-
-  // 4. Sign JWT
-  const token = jwt.sign(
-    {
-      userId: user.id,
-      role: user.role,
-      departmentId: user.departmentId,
-      adminRole,
-    },
-    JWT_SECRET,
-    { expiresIn: TOKEN_EXPIRY }
-  );
-
-  // 5. Get full profile with deep relations
+  // 3. Get full profile with deep relations
   const profile = await getUserById(user.id);
 
-  return { token, profile };
+  return { token: signToken(user), profile };
 }
 
 /**
@@ -98,6 +91,7 @@ export async function getUserById(userId: string) {
           },
           courseEnrollments: {
             include: {
+              cieAssessments: CIE_TESTS,
               offering: {
                 include: {
                   course: true,
@@ -136,34 +130,19 @@ export async function getUserById(userId: string) {
 /**
  * Strips passwordHash and restructures the response for the frontend.
  */
-function buildProfile(user: any) {
+async function buildProfile(user: any) {
   const { passwordHash, ...safeUser } = user;
 
-  // Compute EWS status for students
+  // Compute EWS status for students (current semester only)
   if (safeUser.studentProfile) {
-    const enrollments = safeUser.studentProfile.courseEnrollments || [];
-    let totalAttendance = 0;
-    let totalMarks = 0;
-    let count = 0;
-
-    for (const e of enrollments) {
-      const conducted = e.offering?.lecturesConducted || 1;
-      const attended = e.lecturesAttended || 0;
-      totalAttendance += (attended / conducted) * 100;
-      totalMarks += e.cieMarks || 0;
-      count++;
-    }
-
-    const avgAttendance = count > 0 ? Math.round(totalAttendance / count) : 0;
-    const avgMarks = count > 0 ? Math.round(totalMarks / count) : 0;
-
-    let status: "safe" | "warning" | "critical" = "safe";
-    if (avgAttendance < 60 || avgMarks < 40) status = "critical";
-    else if (avgAttendance < 75 || avgMarks < 60) status = "warning";
-
-    safeUser.studentProfile.avgAttendance = avgAttendance;
-    safeUser.studentProfile.avgMarks = avgMarks;
-    safeUser.studentProfile.ewsStatus = status;
+    const summary = summarizeStudent(
+      safeUser.studentProfile.courseEnrollments || [],
+      safeUser.studentProfile.currentSemester,
+      await getThresholds()
+    );
+    safeUser.studentProfile.avgAttendance = summary.attendance;
+    safeUser.studentProfile.avgMarks = summary.marks;
+    safeUser.studentProfile.ewsStatus = summary.status;
   }
 
   return safeUser;
@@ -173,11 +152,18 @@ function buildProfile(user: any) {
  * Changes a user's password.
  */
 export async function changePasswordUser(userId: string, currentPass: string, newPass: string) {
+  assertStrongPassword(newPass);
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw Object.assign(new Error("User not found"), { statusCode: 404 });
 
-  const isValid = await bcrypt.compare(currentPass, user.passwordHash);
-  if (!isValid) throw Object.assign(new Error("Incorrect current password"), { statusCode: 400 });
+  const key = `change:${userId}`;
+  assertNotLocked(key);
+  const isValid = await bcrypt.compare(String(currentPass), user.passwordHash);
+  if (!isValid) {
+    recordFailure(key);
+    throw httpError(400, "Incorrect current password");
+  }
+  clearFailures(key);
 
   const newHash = await bcrypt.hash(newPass, 10);
   await prisma.user.update({
@@ -193,13 +179,15 @@ export async function changePasswordUser(userId: string, currentPass: string, ne
 const otpStore = new Map<string, { otp: string; expiresAt: number }>();
 
 export async function requestAdminOtp(email: string) {
+  // The code is only printed on the server until email sending is added, so it cannot work online
+  if (process.env.NODE_ENV === "production") throw httpError(503, "Code login is not available yet. Use your password.");
   const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
   if (!user || (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN")) {
     throw Object.assign(new Error("Invalid admin email"), { statusCode: 401 });
   }
 
   // Generate 6-digit OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otp = randomInt(100000, 1000000).toString();
   otpStore.set(user.email, {
     otp,
     expiresAt: Date.now() + 5 * 60 * 1000, // 5 mins
@@ -214,8 +202,12 @@ export async function requestAdminOtp(email: string) {
 }
 
 export async function verifyAdminOtp(email: string, otpInput: string) {
-  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
+  const user = await prisma.user.findUnique({
+    where: { email: email.toLowerCase().trim() },
+    include: { facultyProfile: { select: { adminRole: true } } },
+  });
   if (!user) throw Object.assign(new Error("Invalid request"), { statusCode: 400 });
+  assertNotLocked(user.email);
 
   const record = otpStore.get(user.email);
   if (!record) {
@@ -227,19 +219,14 @@ export async function verifyAdminOtp(email: string, otpInput: string) {
     throw Object.assign(new Error("OTP expired"), { statusCode: 400 });
   }
 
-  if (record.otp !== otpInput) {
+  if (record.otp !== String(otpInput)) {
+    recordFailure(user.email);
     throw Object.assign(new Error("Invalid OTP"), { statusCode: 400 });
   }
 
   otpStore.delete(user.email);
-
-  // Sign JWT
-  const token = jwt.sign(
-    { userId: user.id, role: user.role, departmentId: user.departmentId },
-    JWT_SECRET,
-    { expiresIn: TOKEN_EXPIRY }
-  );
+  clearFailures(user.email);
 
   const profile = await getUserById(user.id);
-  return { token, profile };
+  return { token: signToken(user), profile };
 }

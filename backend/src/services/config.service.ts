@@ -1,4 +1,21 @@
 import prisma from "../config/prisma";
+import type { Thresholds } from "../lib/risk";
+import { markPredictionsStale } from "./prediction-cache.service";
+
+const DEFAULT_THRESHOLDS: Thresholds = { attendance_threshold: 75, marks_threshold: 60 };
+
+/** The warning limits set by the admin. Used for every risk decision. */
+export async function getThresholds(): Promise<Thresholds> {
+  const configs = await prisma.systemConfig.findMany({
+    where: { key: { in: Object.keys(DEFAULT_THRESHOLDS) } },
+  });
+  const thresholds = { ...DEFAULT_THRESHOLDS };
+  for (const c of configs) {
+    const value = Number(c.value);
+    if (c.value !== "" && value >= 0 && value <= 100) thresholds[c.key as keyof Thresholds] = value;
+  }
+  return thresholds;
+}
 
 /**
  * Get all system config as a key-value map.
@@ -35,6 +52,7 @@ export async function setConfigBulk(
   );
 
   await Promise.all(updates);
+  await markPredictionsStale({}); // the limits decide the minimum risk level
 
   // Audit log
   await prisma.auditLog.create({

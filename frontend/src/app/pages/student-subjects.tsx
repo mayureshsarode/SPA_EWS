@@ -3,8 +3,6 @@ import {
   BookOpen,
   Calendar,
   Target,
-  TrendingUp,
-  TrendingDown,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -95,7 +93,6 @@ export function StudentSubjects() {
             const avg = subject.cieMarks || 0;
             const avgPercent = avg;
             const isExpanded = expanded === subject.code;
-            const trend = "flat";
 
             return (
               <motion.div
@@ -130,13 +127,8 @@ export function StudentSubjects() {
                         <div className="text-xs text-slate-500 dark:text-slate-400">Attendance</div>
                       </div>
                       <div className="text-right">
-                        <div className="text-sm font-bold text-slate-900 dark:text-white">{avg}/100</div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-white">{subject.cieMarks != null ? `${avg}/100` : "Not entered"}</div>
                         <div className="text-xs text-slate-500 dark:text-slate-400">CIE Total</div>
-                      </div>
-                      <div className={`flex items-center gap-1 text-sm font-medium ${
-                        trend === "up" ? "text-emerald-600 dark:text-emerald-400" : trend === "down" ? "text-rose-600 dark:text-rose-400" : "text-slate-500"
-                      }`}>
-                        {trend === "up" ? <TrendingUp className="w-4 h-4" /> : trend === "down" ? <TrendingDown className="w-4 h-4" /> : null}
                       </div>
                     </div>
                     {isExpanded ? <ChevronUp className="w-5 h-5 text-slate-400" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}
@@ -229,7 +221,7 @@ export function StudentSubjects() {
                                     style={{ width: `${avg}%` }}
                                   />
                                 </div>
-                                <span className="font-bold text-sm text-slate-900 dark:text-white w-12 text-right">{avg}/100</span>
+                                <span className="font-bold text-sm text-slate-900 dark:text-white w-12 text-right">{subject.cieMarks != null ? `${avg}/100` : "—"}</span>
                               </div>
                             </div>
                         </div>

@@ -17,8 +17,8 @@ export function FacultySettings() {
   const [name, setName] = useState(user?.name || "");
 
   // Notification toggles
-  const [notifyAttendance, setNotifyAttendance] = useState(true);
-  const [notifyMarks, setNotifyMarks] = useState(false);
+  const [notifyAttendance, setNotifyAttendance] = useState(user?.notificationPrefs?.attendance !== false);
+  const [notifyMarks, setNotifyMarks] = useState(user?.notificationPrefs?.marks !== false);
 
   // Security form
   const [currentPassword, setCurrentPassword] = useState("");
@@ -47,10 +47,18 @@ export function FacultySettings() {
   const handleSaveNotifications = async () => {
     setSaving(true);
     try {
-      // Store notification prefs in localStorage until backend notification system is built
-      localStorage.setItem("notif_attendance", String(notifyAttendance));
-      localStorage.setItem("notif_marks", String(notifyMarks));
+      await api("/faculty/me/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          notificationPrefs: {
+            attendance: notifyAttendance,
+            marks: notifyMarks,
+          },
+        }),
+      });
       showSuccess("Notification preferences saved!");
+    } catch (err: any) {
+      alert(err.message || "Failed to save preferences");
     } finally {
       setSaving(false);
     }

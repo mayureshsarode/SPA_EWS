@@ -33,7 +33,7 @@ export function LoginPage() {
     setError("");
     try {
       const user = await login(email, password, role);
-      if (role === "admin" || user.role === "ADMIN") {
+      if (role === "admin" || user.role === "ADMIN" || user.role === "SUPER_ADMIN") {
         navigate("/admin");
       } else if (role === "faculty" || user.role === "FACULTY") {
         navigate("/faculty");
@@ -146,13 +146,14 @@ export function LoginPage() {
                   </div>
                 )}
                 <div className="space-y-1">
-                  <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Email Address</label>
+                  <label className="text-sm font-bold text-slate-700 dark:text-slate-300">{role === "student" ? "College Email or PRN" : "College Email"}</label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                       <Mail className="h-5 w-5 text-slate-400" />
                     </div>
                     <input
-                      type="email"
+                      type="text"
+                      autoComplete="username"
                       required
                       className="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-slate-900 dark:text-white dark:placeholder-slate-500"
                       placeholder={`${role}@spa-ews.edu.in`}
@@ -198,7 +199,7 @@ export function LoginPage() {
                 <button onClick={handleDemoFill} className="text-sm font-semibold text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors bg-slate-100 dark:bg-slate-800 px-4 py-2 rounded-lg">
                   Autofill Demo Credentials
                 </button>
-                <p className="mt-4 text-xs text-slate-500 font-medium">Admin: system.admin@spa-ews.edu.in | Faculty: sarang.achyut.joshi@spa-ews.edu.in | Student: f25ce001@spa-ews.edu.in (Pass: spaews123)</p>
+                <p className="mt-4 text-xs text-slate-500 font-medium">Admin: system.admin@spa-ews.edu.in | Faculty: sarang.achyut.joshi@spa-ews.edu.in | Student: f24ce001@spa-ews.edu.in (Pass: spaews123)</p>
               </div>
             </motion.div>
           </AnimatePresence>

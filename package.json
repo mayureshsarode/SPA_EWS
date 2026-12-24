@@ -7,7 +7,9 @@
     "db": "cd backend && npm run db",
     "frontend": "cd frontend && npm run dev",
     "backend": "cd backend && npm run dev",
-    "dev": "concurrently -n \"DB,BACKEND,FRONTEND\" -c \"yellow,magenta,cyan\" \"npm run db\" \"npm run backend\" \"npm run frontend\""
+    "ml": "cd ml_service && venv\\Scripts\\python app.py",
+    "dev": "concurrently -n \"BACKEND,FRONTEND,ML\" -c \"magenta,cyan,yellow\" \"npm run backend\" \"npm run frontend\" \"npm run ml\"",
+    "dev:local": "concurrently -n \"DB,BACKEND,FRONTEND,ML\" -c \"blue,magenta,cyan,yellow\" \"npm run db\" \"npm run backend\" \"npm run frontend\" \"npm run ml\""
   },
   "repository": {
     "type": "git",

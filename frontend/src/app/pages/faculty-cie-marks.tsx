@@ -15,7 +15,7 @@ export function FacultyCieMarks() {
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const [divisionStudents, setDivisionStudents] = useState<any[]>([]);
   const [selectedCie, setSelectedCie] = useState<1 | 2 | 3>(1);
-  const [marksMap, setMarksMap] = useState<Record<string, number>>({});
+  const [marksMap, setMarksMap] = useState<Record<string, number | null>>({});
   const [saved, setSaved] = useState(false);
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [loadingStudents, setLoadingStudents] = useState(false);
@@ -37,32 +37,37 @@ export function FacultyCieMarks() {
   // 2. Fetch students and existing marks when course or cie changes
   useEffect(() => {
     if (!selectedCourseId) return;
+    let current = true; // ignore a slow response for a test that is no longer selected
     setLoadingStudents(true);
     api(`/marks/${selectedCourseId}/cie/${selectedCie}`)
       .then(res => {
+        if (!current) return;
         const students = res.data.students || [];
         setDivisionStudents(students);
         
         // Initialize marks map from fetched data
-        const initialMarks: Record<string, number> = {};
+        const initialMarks: Record<string, number | null> = {};
         students.forEach((s: any) => {
-           initialMarks[s.enrollmentId] = s.marks || 0;
+           initialMarks[s.enrollmentId] = s.marks ?? null;
         });
         setMarksMap(initialMarks);
       })
       .catch(console.error)
-      .finally(() => setLoadingStudents(false));
+      .finally(() => { if (current) setLoadingStudents(false); });
+    return () => { current = false; };
   }, [selectedCourseId, selectedCie]);
 
   const currentCourse = courses.find((c) => c.id === selectedCourseId);
-  const maxMarks = 100; // Database uses 100 max cumulative marks for CIE
+  const maxMarks = 50; // Each CIE test is out of 50; the server adds up the three tests
 
   const getMark = (enrollmentId: string) => {
     return marksMap[enrollmentId] || 0;
   };
 
-  const setMark = (enrollmentId: string, value: number) => {
-    setMarksMap((prev) => ({ ...prev, [enrollmentId]: Math.min(Math.max(0, value), maxMarks) }));
+  const setMark = (enrollmentId: string, text: string) => {
+    const value = parseInt(text);
+    const mark = Number.isNaN(value) ? null : Math.min(Math.max(0, value), maxMarks);
+    setMarksMap((prev) => ({ ...prev, [enrollmentId]: mark }));
     setSaved(false);
   };
 
@@ -71,29 +76,34 @@ export function FacultyCieMarks() {
     return mark > maxMarks || mark < 0;
   };
 
-  const avgMarks = divisionStudents.length
-    ? Math.round(divisionStudents.reduce((sum, s) => sum + getMark(s.enrollmentId), 0) / divisionStudents.length)
+  const entered = divisionStudents.filter(s => marksMap[s.enrollmentId] != null);
+  const avgMarks = entered.length
+    ? Math.round(entered.reduce((sum, s) => sum + getMark(s.enrollmentId), 0) / entered.length)
     : 0;
 
   const handleSave = async () => {
-    if (!selectedCourseId || divisionStudents.length === 0) return;
+    if (!selectedCourseId || loadingStudents) return;
 
-    // Build payload
-    const entries = divisionStudents.map(s => ({
-      enrollmentId: s.enrollmentId,
-      marks: marksMap[s.enrollmentId] || 0
-    }));
+    // Only what changed. A cleared mark is sent as null, which means "not entered"
+    const entries = divisionStudents
+      .filter(s => (marksMap[s.enrollmentId] ?? null) !== (s.marks ?? null))
+      .map(s => ({ enrollmentId: s.enrollmentId, marks: marksMap[s.enrollmentId] ?? null }));
+    if (entries.length === 0) {
+      alert("No marks were changed.");
+      return;
+    }
 
     try {
       await api(`/marks/save`, {
         method: "POST",
-        body: JSON.stringify({ entries })
+        body: JSON.stringify({ entries, cieNumber: selectedCie })
       });
+      setDivisionStudents(prev => prev.map(s => ({ ...s, marks: marksMap[s.enrollmentId] ?? null })));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert("Failed to save marks");
+      alert(err.message || "Failed to save marks");
     }
   };
 
@@ -102,7 +112,7 @@ export function FacultyCieMarks() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">CIE Marks</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Upload or enter CIE marks for your courses</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Enter 0 for a student who was absent. Leave the box empty if the test has not been held.</p>
         </div>
 
         {/* Filters */}
@@ -199,9 +209,9 @@ export function FacultyCieMarks() {
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 relative">
                 {loadingStudents && (
-                  <div className="absolute inset-0 z-10 bg-white/50 dark:bg-slate-900/50 flex items-center justify-center backdrop-blur-sm">
+                  <tr><td colSpan={4} className="absolute inset-0 z-10 bg-white/50 dark:bg-slate-900/50 flex items-center justify-center backdrop-blur-sm">
                     <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-                  </div>
+                  </td></tr>
                 )}
                 {divisionStudents.map((student, i) => {
                   const mark = getMark(student.enrollmentId);
@@ -229,8 +239,8 @@ export function FacultyCieMarks() {
                             type="number"
                             min={0}
                             max={maxMarks}
-                            value={mark}
-                            onChange={(e) => setMark(student.enrollmentId, parseInt(e.target.value) || 0)}
+                            value={marksMap[student.enrollmentId] ?? ""}
+                            onChange={(e) => setMark(student.enrollmentId, e.target.value)}
                             className={`w-20 px-3 py-2 rounded-xl border text-center font-bold text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                               isInvalid(student.enrollmentId)
                                 ? "border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400"

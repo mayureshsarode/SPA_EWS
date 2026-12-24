@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-
-const JWT_SECRET = process.env.JWT_SECRET || "spa-ews-dev-secret";
+import { JWT_SECRET } from "../lib/jwt-secret";
 
 export interface JwtPayload {
   userId: string;
@@ -20,11 +19,13 @@ declare global {
 }
 
 /**
- * Verifies the JWT from the `token` cookie and attaches
+ * Verifies the JWT from the `token` cookie or Authorization header and attaches
  * the decoded payload to `req.user`.
  */
 export function authenticate(req: Request, res: Response, next: NextFunction) {
-  const token = req.cookies?.token;
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
+  const token = req.cookies?.token || bearerToken;
 
   if (!token) {
     res.status(401).json({ success: false, message: "Not authenticated" });

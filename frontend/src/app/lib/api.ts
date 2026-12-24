@@ -1,26 +1,58 @@
-const API_BASE = "http://localhost:5000/api";
+// Base API endpoint. In dev mode with Vite, use relative '/api' to leverage Vite's proxy.
+// Fallback to direct backend URL if specified or outside Vite.
+export const API_BASE = import.meta.env.VITE_API_URL || "/api";
+
+/** Downloads a file from the API, signed in the same way as api(). */
+export async function downloadFile(endpoint: string, filename: string): Promise<void> {
+  const token = localStorage.getItem("spa_ews_token");
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    credentials: "include",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error("Export failed");
+
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 /**
- * Wrapper around fetch that includes credentials (cookies)
+ * Wrapper around fetch that includes credentials (cookies + bearer fallback)
  * and handles JSON parsing + error extraction.
  */
 export async function api<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const token = typeof localStorage !== "undefined" ? localStorage.getItem("spa_ews_token") : null;
+
+  const headers: Record<string, string> = {};
+
+  if (!isFormData) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
     credentials: "include", // Send HttpOnly cookies
     headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
+      ...headers,
+      ...(options.headers as Record<string, string>),
     },
   });
 
   const data = await res.json();
 
   if (!res.ok || !data.success) {
-    throw new Error(data.message || `API Error: ${res.status}`);
+    throw Object.assign(new Error(data.message || `API Error: ${res.status}`), { status: res.status });
   }
 
   return data;

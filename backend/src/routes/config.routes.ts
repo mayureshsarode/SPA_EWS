@@ -6,8 +6,8 @@ import { asyncHandler } from "../middleware/error-handler";
 
 const router = Router();
 
-// Public — any authenticated user can read config
-router.get("/", asyncHandler(getConfigHandler));
+// Public/Authenticated — any authenticated user can read config
+router.get("/", authenticate, asyncHandler(getConfigHandler));
 
 // Admin only — update system config
 router.put("/", authenticate, roleGuard("ADMIN", "SUPER_ADMIN"), asyncHandler(updateConfigHandler));

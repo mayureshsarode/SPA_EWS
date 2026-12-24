@@ -9,31 +9,11 @@ import {
 import { Building, GraduationCap, AlertTriangle, TrendingUp, Info } from "lucide-react";
 import { AnimatedCounter } from "../components/animated-counter";
 
-// EWS Heatmap data: departments (Y) × semesters (X) → risk score 0-100
-const DEPARTMENTS = ["Computer Sci.", "Electronics", "Mechanical", "Civil", "IT", "First Year"];
-const SEMESTERS = ["Sem 1", "Sem 2", "Sem 3", "Sem 4", "Sem 5", "Sem 6", "Sem 7", "Sem 8"];
+const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
+const LINE_COLORS = ["#6366f1", "#f59e0b", "#ef4444", "#10b981", "#06b6d4", "#a855f7"];
 
-const heatmapData: number[][] = [
-  [15, 18, 22, 35, 28, 20, 12, 10],  // CS
-  [20, 24, 38, 44, 35, 30, 22, 18],  // ECE
-  [30, 35, 55, 62, 50, 45, 38, 28],  // Mech
-  [25, 29, 42, 48, 40, 35, 26, 20],  // Civil
-  [12, 15, 18, 25, 20, 16, 10, 8],   // IT
-  [40, 45, 0, 0, 0, 0, 0, 0],        // FY (only Sem 1-2)
-];
-
-const weeklyTrend = [
-  { week: "W1", cs: 18, ece: 29, mech: 48, it: 14 },
-  { week: "W2", cs: 20, ece: 32, mech: 52, it: 16 },
-  { week: "W3", cs: 22, ece: 36, mech: 55, it: 15 },
-  { week: "W4", cs: 19, ece: 34, mech: 58, it: 13 },
-  { week: "W5", cs: 23, ece: 38, mech: 62, it: 18 },
-  { week: "W6", cs: 21, ece: 35, mech: 59, it: 16 },
-];
-
-
+// The score is the share of students in warning or critical status
 function riskColor(score: number): string {
-  if (score === 0) return "bg-slate-100 dark:bg-slate-800/30";
   if (score < 20) return "bg-emerald-200 dark:bg-emerald-900/60";
   if (score < 35) return "bg-teal-200 dark:bg-teal-900/50";
   if (score < 50) return "bg-amber-200 dark:bg-amber-900/60";
@@ -41,17 +21,8 @@ function riskColor(score: number): string {
   return "bg-rose-400 dark:bg-rose-800";
 }
 
-function riskLabel(score: number): string {
-  if (score === 0) return "N/A";
-  if (score < 20) return "Low";
-  if (score < 35) return "Guarded";
-  if (score < 50) return "Elevated";
-  if (score < 65) return "High";
-  return "Critical";
-}
-
 export function LeadershipDashboard() {
-  const [hoveredCell, setHoveredCell] = useState<{ dept: number; sem: number } | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<{ dept: string; sem: number } | null>(null);
   const [data, setData] = useState<any>(null);
 
   useEffect(() => {
@@ -73,9 +44,21 @@ export function LeadershipDashboard() {
     };
   });
 
-  const institutionAvgAtt = deptData.length > 0 
-    ? Math.round(deptData.reduce((acc: number, d: any) => acc + d.avgAttendance, 0) / deptData.length)
+  // Weighted by students, so a small or empty department does not pull the average
+  const institutionAvgAtt = totals.totalStudents > 0
+    ? Math.round(deptData.reduce((acc: number, d: any) => acc + d.avgAttendance * d.studentCount, 0) / totals.totalStudents)
     : 0;
+
+  const activeDepartments = deptData.filter((d: any) => d.studentCount > 0);
+  const cells = activeDepartments.flatMap((d: any) =>
+    Object.entries(d.semesters).map(([semester, c]: [string, any]) => ({
+      dept: d.name, semester, score: Math.round((c.atRisk / c.total) * 100), ...c,
+    }))
+  );
+  const highest = [...cells].sort((a, b) => b.score - a.score)[0];
+  const weeklyAttendance = data?.attendanceByWeek || [];
+  const followUps = data?.followUps || {};
+  const reviewed = (followUps.IMPROVED || 0) + (followUps.NO_CHANGE || 0) + (followUps.WORSE || 0);
 
   return (
     <AdminLayout activeItem="Leadership Board">
@@ -90,7 +73,7 @@ export function LeadershipDashboard() {
         {/* Global KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
           {[
-            { label: "Total Departments", value: deptData.length || 6, icon: Building, gradient: "from-blue-500 to-cyan-500" },
+            { label: "Total Departments", value: deptData.length, icon: Building, gradient: "from-blue-500 to-cyan-500" },
             { label: "Total Students", value: totals.totalStudents || 0, icon: GraduationCap, gradient: "from-indigo-500 to-violet-500" },
             { label: "Institution Avg Attendance", value: institutionAvgAtt, icon: TrendingUp, gradient: "from-emerald-500 to-teal-500", suffix: "%" },
             { label: "Critical Cases", value: totals.totalCritical || 0, icon: AlertTriangle, gradient: "from-rose-500 to-red-500" },
@@ -127,17 +110,17 @@ export function LeadershipDashboard() {
             <div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">EWS Risk Heatmap</h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                Department × Semester risk matrix. Darker cells = higher early-warning risk score.
+                Share of students in warning or critical status, by department and semester.
               </p>
             </div>
             {/* Legend */}
             <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
               {[
-                { label: "Low", cls: "bg-emerald-200 dark:bg-emerald-900/60" },
-                { label: "Guarded", cls: "bg-teal-200 dark:bg-teal-900/50" },
-                { label: "Elevated", cls: "bg-amber-200 dark:bg-amber-900/60" },
-                { label: "High", cls: "bg-orange-300 dark:bg-orange-900/60" },
-                { label: "Critical", cls: "bg-rose-400 dark:bg-rose-800" },
+                { label: "Under 20%", cls: "bg-emerald-200 dark:bg-emerald-900/60" },
+                { label: "20–34%", cls: "bg-teal-200 dark:bg-teal-900/50" },
+                { label: "35–49%", cls: "bg-amber-200 dark:bg-amber-900/60" },
+                { label: "50–64%", cls: "bg-orange-300 dark:bg-orange-900/60" },
+                { label: "65% and above", cls: "bg-rose-400 dark:bg-rose-800" },
               ].map((l) => (
                 <div key={l.label} className="flex items-center gap-1.5">
                   <div className={`w-3 h-3 rounded-sm ${l.cls}`} />
@@ -153,31 +136,37 @@ export function LeadershipDashboard() {
                 <tr>
                   <th className="w-32 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 pb-3 pr-4">Department</th>
                   {SEMESTERS.map((s) => (
-                    <th key={s} className="text-xs font-semibold text-slate-500 dark:text-slate-400 pb-3 px-1 text-center">{s}</th>
+                    <th key={s} className="text-xs font-semibold text-slate-500 dark:text-slate-400 pb-3 px-1 text-center">Sem {s}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {DEPARTMENTS.map((dept, di) => (
-                  <tr key={dept}>
-                    <td className="pr-4 py-1 text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{dept}</td>
-                    {SEMESTERS.map((_, si) => {
-                      const score = heatmapData[di][si];
-                      const isHovered = hoveredCell?.dept === di && hoveredCell?.sem === si;
+                {activeDepartments.map((dept: any) => (
+                  <tr key={dept.id}>
+                    <td className="pr-4 py-1 text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{dept.name}</td>
+                    {SEMESTERS.map((sem) => {
+                      const cell = dept.semesters[sem];
+                      if (!cell) {
+                        return (
+                          <td key={sem} className="px-1 py-1">
+                            <div className="h-10 rounded-lg flex items-center justify-center bg-slate-100 dark:bg-slate-800/30 text-slate-400">—</div>
+                          </td>
+                        );
+                      }
+                      const score = Math.round((cell.atRisk / cell.total) * 100);
+                      const isHovered = hoveredCell?.dept === dept.id && hoveredCell?.sem === sem;
                       return (
-                        <td key={si} className="px-1 py-1">
+                        <td key={sem} className="px-1 py-1">
                           <motion.div
-                            onMouseEnter={() => setHoveredCell({ dept: di, sem: si })}
+                            onMouseEnter={() => setHoveredCell({ dept: dept.id, sem })}
                             onMouseLeave={() => setHoveredCell(null)}
-                            className={`relative h-10 rounded-lg flex items-center justify-center cursor-default transition-all duration-150 ${riskColor(score)} ${isHovered ? "scale-110 shadow-md z-10" : ""}`}
+                            className={`relative h-10 rounded-lg flex items-center justify-center cursor-default transition-all duration-150 ${riskColor(score)} ${isHovered ? "shadow-md z-10" : ""}`}
                             whileHover={{ scale: 1.1 }}
                           >
-                            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 select-none">
-                              {score === 0 ? "—" : riskLabel(score)}
-                            </span>
-                            {isHovered && score > 0 && (
+                            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 select-none">{score}%</span>
+                            {isHovered && (
                               <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-bold whitespace-nowrap z-20 shadow-xl">
-                                Risk: {score}
+                                {cell.atRisk} of {cell.total} students, {cell.critical} critical
                               </div>
                             )}
                           </motion.div>
@@ -190,12 +179,14 @@ export function LeadershipDashboard() {
             </table>
           </div>
 
-          <div className="mt-4 flex items-center gap-2 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800">
-            <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
-            <p className="text-xs text-blue-700 dark:text-blue-400">
-              <strong>Mechanical Semester 3 & 4</strong> are showing the highest institutional risk. Consider allocating additional faculty mentors and scheduling department-wide counseling sessions.
-            </p>
-          </div>
+          {highest && highest.score > 0 && (
+            <div className="mt-4 flex items-center gap-2 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800">
+              <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+              <p className="text-xs text-blue-700 dark:text-blue-400">
+                <strong>{highest.dept}, semester {highest.semester}</strong> has the highest share: {highest.atRisk} of {highest.total} students need attention, {highest.critical} of them critical.
+              </p>
+            </div>
+          )}
         </motion.div>
 
         {/* Weekly Trend + Risk Distribution */}
@@ -206,21 +197,26 @@ export function LeadershipDashboard() {
             transition={{ duration: 0.4, delay: 0.4 }}
             className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800"
           >
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Week-on-Week Risk Trend</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">Average EWS risk score per department over last 6 weeks</p>
-            <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={weeklyTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-slate-100 dark:text-slate-800" />
-                <XAxis dataKey="week" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 80]} tick={{ fontSize: 11 }} />
-                <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "0 10px 40px rgba(0,0,0,0.15)" }} />
-                <Legend />
-                <Line type="monotone" dataKey="cs" stroke="#6366f1" name="CS" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="ece" stroke="#f59e0b" name="ECE" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="mech" stroke="#ef4444" name="Mech" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="it" stroke="#10b981" name="IT" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Weekly Attendance</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">Present students in the lectures saved during the last 8 weeks</p>
+            {weeklyAttendance.length === 0 ? (
+              <div className="h-[220px] flex items-center justify-center text-center text-sm text-slate-500 dark:text-slate-400 px-6">
+                The chart starts when teachers save attendance with a lecture date.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={220}>
+                <LineChart data={weeklyAttendance}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-slate-100 dark:text-slate-800" />
+                  <XAxis dataKey="week" tick={{ fontSize: 11 }} />
+                  <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "0 10px 40px rgba(0,0,0,0.15)" }} />
+                  <Legend />
+                  {activeDepartments.map((d: any, i: number) => (
+                    <Line key={d.code} type="monotone" dataKey={d.code} stroke={LINE_COLORS[i % LINE_COLORS.length]} strokeWidth={2} connectNulls />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            )}
           </motion.div>
 
           <motion.div
@@ -243,6 +239,16 @@ export function LeadershipDashboard() {
               </BarChart>
             </ResponsiveContainer>
           </motion.div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Mentor Follow-up Results</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {reviewed === 0
+              ? "No follow-ups have been reviewed yet."
+              : `${followUps.IMPROVED || 0} of ${reviewed} reviewed students improved after a mentor's action.`}
+            {followUps.PENDING ? ` ${followUps.PENDING} still open.` : ""}
+          </p>
         </div>
       </div>
     </AdminLayout>

@@ -13,13 +13,12 @@ if (!connectionString) {
   throw new Error("DATABASE_URL is not set in .env file");
 }
 
-const isCloud = connectionString.includes("supabase.com") || 
-                connectionString.includes("neon.tech") || 
-                connectionString.includes("sslmode=require");
+// Cloud databases require an encrypted connection; one on this computer usually has none
+const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(connectionString).hostname);
 
 const pool = new Pool({
   connectionString,
-  ...(isCloud ? { ssl: { rejectUnauthorized: false } } : {}),
+  ssl: isLocal ? undefined : { rejectUnauthorized: false },
 });
 
 // Connection test — logs on startup

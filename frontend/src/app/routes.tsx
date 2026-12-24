@@ -29,7 +29,6 @@ import { AdminDepartments } from "./pages/admin-departments";
 import { AdminUsers } from "./pages/admin-users";
 import { AdminCourses } from "./pages/admin-courses";
 import { AdminAssignments } from "./pages/admin-assignments";
-import { AdminAlerts } from "./pages/admin-alerts";
 import { AdminApprovals } from "./pages/admin-approvals";
 import { LeadershipDashboard } from "./pages/leadership-dashboard";
 import { AdminReports } from "./pages/admin-reports";
@@ -71,7 +70,6 @@ export const router = createBrowserRouter([
   { path: "/admin/users", element: guard(["admin"], <AdminUsers />) },
   { path: "/admin/courses", element: guard(["admin"], <AdminCourses />) },
   { path: "/admin/assignments", element: guard(["admin"], <AdminAssignments />) },
-  { path: "/admin/alerts", element: guard(["admin"], <AdminAlerts />) },
   { path: "/admin/approvals", element: guard(["admin"], <AdminApprovals />) },
   { path: "/admin/reports", element: guard(["admin"], <AdminReports />) },
   { path: "/admin/settings", element: guard(["admin"], <AdminSettings />) },
