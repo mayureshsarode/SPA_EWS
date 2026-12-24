@@ -11,7 +11,7 @@ if (!["localhost", "127.0.0.1"].includes(target.hostname) || !/_(test|ci)$/.test
 }
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const q = async (s, p) => (await pool.query(s, p)).rows;
-const B = "http://localhost:5000/api";
+const B = process.env.API_URL || "http://localhost:5000/api";
 // The sample data has past semesters only, so give current students classes, marks and a mentor
 async function prepare() {
   if (
@@ -52,7 +52,22 @@ const ok = (name, c, d = "") => {
 };
 const PW = "spaews123",
   login = async (email, role, password = PW) => await call("POST", "/auth/login", null, { email, password, role });
+// The backend may be connected to another database than DATABASE_URL, for example the shared one.
+// A temporary user that exists only in the test database must be able to log in before anything is changed.
+async function requireSameDatabase() {
+  const email = `same-db-check-${Date.now()}@spa-ews.edu.in`;
+  await q(
+    `insert into "User"(id,email,name,"passwordHash",role,"departmentId","updatedAt") select gen_random_uuid(),$1,'Database check',"passwordHash",'STUDENT',"departmentId",now() from "User" where email='system.admin@spa-ews.edu.in'`,
+    [email],
+  );
+  const r = await login(email, "student").catch(() => ({ s: 0 }));
+  await q(`delete from "User" where email=$1`, [email]);
+  if (r.s === 200) return;
+  console.error(`Stopped: the backend at ${B} is not running on the test database. Nothing was changed.`);
+  process.exit(9);
+}
 (async () => {
+  await requireSameDatabase();
   await prepare();
   const ST = await q(
     `select s.id,s."userId",s."mentorId",s."prnNumber" prn,u.email,u.name,s.division from "StudentProfile" s join "User" u on u.id=s."userId" where s."coreBranchCode"='CE' and s."currentSemester"=4 and s."mentorId" is not null order by u.email limit 3`,
@@ -164,6 +179,11 @@ const PW = "spaews123",
       entries: en.map((x) => ({ enrollmentId: x.enrollmentId, status: x === e1 ? st : "PRESENT" })),
       ...extra,
     });
+  // Start at full attendance, so the absences below cannot reach the warning limit before that is tested
+  await q(
+    `update "CourseEnrollment" e set "lecturesAttended"=o."lecturesConducted","dutyLeavesGranted"=0,"exemptedLectures"=0 from "CourseOffering" o where o.id=e."offeringId" and e.id=$1`,
+    [e1.enrollmentId],
+  );
   const t0 = await tot();
   r = await mark(day(3), "ABSENT");
   ok("lecture saved", r.s === 200, r);
