@@ -1,4 +1,5 @@
 import prisma from "../config/prisma";
+import { httpError } from "../lib/http-error";
 
 /**
  * Faculty submits a DL/Exemption request for a student.
@@ -11,6 +12,10 @@ export async function createLeaveRequest(data: {
   studentIds: string[];
   proofDocumentUrl?: string;
 }) {
+  if (!["DL", "EXEMPTION"].includes(data.leaveType)) {
+    throw httpError(400, "leaveType must be DL or EXEMPTION");
+  }
+
   // Resolve the faculty profile ID from the user ID
   const facultyProfile = await prisma.facultyProfile.findUnique({
     where: { userId: data.requesterId },
@@ -104,13 +109,11 @@ export async function getLeaveRequests(
   });
 
   // If role is FACULTY (HOD), filter to their department only
-  if (role === "FACULTY" && departmentId) {
-    return requests.filter(
-      (r) => r.requester.user.departmentId === departmentId
-    );
-  }
+  const visible = role === "FACULTY" && departmentId
+    ? requests.filter((r) => r.requester.user.departmentId === departmentId)
+    : requests;
 
-  return requests.map((r) => ({
+  return visible.map((r) => ({
     id: r.id,
     leaveType: r.leaveType,
     reason: r.reason,
@@ -145,7 +148,7 @@ export async function updateLeaveStatus(
 ) {
   const request = await prisma.leaveRequest.findUnique({
     where: { id: requestId },
-    include: { student: true },
+    include: { student: true, requester: { include: { user: { select: { departmentId: true } } } } },
   });
 
   if (!request) {
@@ -160,9 +163,20 @@ export async function updateLeaveStatus(
   }
 
   // Resolve approver's faculty profile
-  const approverProfile = await prisma.facultyProfile.findUnique({
-    where: { userId: approverUserId },
+  const approver = await prisma.user.findUnique({
+    where: { id: approverUserId },
+    include: { facultyProfile: true },
   });
+  if (!approver) throw httpError(404, "Approver not found");
+  const approverProfile = approver.facultyProfile;
+
+  // Regular faculty can request leave; only an HOD may resolve requests, and only in their department
+  if (approver.role === "FACULTY") {
+    const isHod = !!approverProfile && approverProfile.adminRole !== "NONE";
+    if (!isHod || request.requester.user.departmentId !== approver.departmentId) {
+      throw httpError(403, "Only the department HOD or an admin can resolve leave requests");
+    }
+  }
 
   const dbStatus = newStatus.toUpperCase() as "APPROVED" | "REJECTED";
 

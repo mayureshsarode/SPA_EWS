@@ -9,6 +9,7 @@ import {
   exportAttendance,
   exportMarks,
   exportDefaulters,
+  runStudentMLHandler,
 } from "../controllers/faculty.controller";
 import { authenticate } from "../middleware/auth";
 import { roleGuard } from "../middleware/role-guard";
@@ -33,6 +34,9 @@ router.get("/students/:id", asyncHandler(studentProfile));
 // Student action log (counselling notes)
 router.get("/students/:id/action-log", asyncHandler(getActionLog));
 router.post("/students/:id/action-log", asyncHandler(addActionLog));
+
+// ML Trigger
+router.post("/students/:id/ml", asyncHandler(runStudentMLHandler));
 
 // CSV exports
 router.get("/export/attendance", asyncHandler(exportAttendance));

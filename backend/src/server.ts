@@ -31,6 +31,12 @@ app.use(cors({
 app.use(express.json());
 app.use(cookieParser());
 
+// Express 5 leaves req.body undefined when no body is sent; handlers destructure it
+app.use((req, _res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
+
 // Request logger
 app.use((req, _res, next) => {
   console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);

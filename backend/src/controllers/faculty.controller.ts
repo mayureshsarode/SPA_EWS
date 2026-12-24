@@ -77,3 +77,9 @@ export async function exportDefaulters(req: Request, res: Response) {
   res.setHeader("Content-Disposition", "attachment; filename=defaulters.csv");
   res.send(csv);
 }
+
+export async function runStudentMLHandler(req: Request, res: Response) {
+  const { runSingleStudentPrediction } = require("../services/ml.service");
+  const result = await runSingleStudentPrediction(req.params.id as string);
+  res.json({ success: true, ...result });
+}

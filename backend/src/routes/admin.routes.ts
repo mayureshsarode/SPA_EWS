@@ -4,6 +4,7 @@ import {
   departments,
   createDepartmentHandler,
   updateDepartmentHandler,
+  deleteDepartmentHandler,
   users,
   courses,
   createCourseHandler,
@@ -21,6 +22,13 @@ import {
   assignCCHandler,
   exportUsersHandler,
   exportCoursesHandler,
+  runBatchMLHandler,
+  getDivisionsHandler,
+  updateDivisionsHandler,
+  getBatchesHandler,
+  autoCreateBatchesHandler,
+  assignBatchMentorHandler,
+  assignStudentToBatchHandler,
 } from "../controllers/admin.controller";
 import { authenticate } from "../middleware/auth";
 import { roleGuard } from "../middleware/role-guard";
@@ -57,6 +65,7 @@ router.delete("/courses/:id", asyncHandler(deleteCourseHandler));
 // Department write operations
 router.post("/departments", asyncHandler(createDepartmentHandler));
 router.put("/departments/:id", asyncHandler(updateDepartmentHandler));
+router.delete("/departments/:id", asyncHandler(deleteDepartmentHandler));
 
 // Threshold operations
 router.put("/thresholds", asyncHandler(thresholds));
@@ -69,5 +78,16 @@ router.put("/assignments/cc", asyncHandler(assignCCHandler));
 const { getReportsHandler, generateReportHandler } = require("../controllers/admin.controller");
 router.get("/reports", asyncHandler(getReportsHandler));
 router.post("/reports/generate", asyncHandler(generateReportHandler));
+
+// ML Batch Prediction
+router.post("/ml/run-batch", asyncHandler(runBatchMLHandler));
+
+// Division & Batch Management
+router.get("/divisions/:dept", asyncHandler(getDivisionsHandler));
+router.put("/departments/:id/divisions", asyncHandler(updateDivisionsHandler));
+router.get("/batches/:dept", asyncHandler(getBatchesHandler));
+router.post("/batches/auto-create", asyncHandler(autoCreateBatchesHandler));
+router.put("/batches/assign-mentor", asyncHandler(assignBatchMentorHandler));
+router.put("/batches/assign-student", asyncHandler(assignStudentToBatchHandler));
 
 export default router;

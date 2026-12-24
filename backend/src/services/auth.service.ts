@@ -1,8 +1,9 @@
 import prisma from "../config/prisma";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-
-const JWT_SECRET = process.env.JWT_SECRET || "spa-ews-dev-secret";
+import { JWT_SECRET } from "../lib/jwt-secret";
+import { summarizeStudent } from "../lib/risk";
+import { getThresholds } from "./config.service";
 const TOKEN_EXPIRY = "7d";
 
 interface LoginInput {
@@ -126,34 +127,19 @@ export async function getUserById(userId: string) {
 /**
  * Strips passwordHash and restructures the response for the frontend.
  */
-function buildProfile(user: any) {
+async function buildProfile(user: any) {
   const { passwordHash, ...safeUser } = user;
 
-  // Compute EWS status for students
+  // Compute EWS status for students (current semester only)
   if (safeUser.studentProfile) {
-    const enrollments = safeUser.studentProfile.courseEnrollments || [];
-    let totalAttendance = 0;
-    let totalMarks = 0;
-    let count = 0;
-
-    for (const e of enrollments) {
-      const conducted = e.offering?.lecturesConducted || 1;
-      const attended = e.lecturesAttended || 0;
-      totalAttendance += (attended / conducted) * 100;
-      totalMarks += e.cieMarks || 0;
-      count++;
-    }
-
-    const avgAttendance = count > 0 ? Math.round(totalAttendance / count) : 0;
-    const avgMarks = count > 0 ? Math.round(totalMarks / count) : 0;
-
-    let status: "safe" | "warning" | "critical" = "safe";
-    if (avgAttendance < 60 || avgMarks < 40) status = "critical";
-    else if (avgAttendance < 75 || avgMarks < 60) status = "warning";
-
-    safeUser.studentProfile.avgAttendance = avgAttendance;
-    safeUser.studentProfile.avgMarks = avgMarks;
-    safeUser.studentProfile.ewsStatus = status;
+    const summary = summarizeStudent(
+      safeUser.studentProfile.courseEnrollments || [],
+      safeUser.studentProfile.currentSemester,
+      await getThresholds()
+    );
+    safeUser.studentProfile.avgAttendance = summary.attendance;
+    safeUser.studentProfile.avgMarks = summary.marks;
+    safeUser.studentProfile.ewsStatus = summary.status;
   }
 
   return safeUser;

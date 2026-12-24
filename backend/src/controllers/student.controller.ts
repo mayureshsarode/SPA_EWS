@@ -19,6 +19,10 @@ export async function assessmentsHandler(req: Request, res: Response) {
 
 export async function uploadAssessmentHandler(req: Request, res: Response) {
   const { uploadAssessment } = require("../services/student.service");
-  const data = await uploadAssessment(req.user!.userId);
+  const file = (req as any).file;
+  if (!file) {
+    return res.status(400).json({ success: false, message: "No PDF file uploaded. Please attach a .pdf file." });
+  }
+  const data = await uploadAssessment(req.user!.userId, file.buffer);
   res.status(201).json({ success: true, data });
 }

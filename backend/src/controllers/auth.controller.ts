@@ -24,7 +24,7 @@ export async function login(req: Request, res: Response) {
   const { token, profile } = await loginUser({ email, password, role });
 
   res.cookie("token", token, COOKIE_OPTIONS);
-  res.json({ success: true, user: profile });
+  res.json({ success: true, user: profile, token });
 }
 
 /**
@@ -82,7 +82,7 @@ export async function verifyOtpHandler(req: Request, res: Response) {
   }
   const { token, profile } = await import("../services/auth.service").then(m => m.verifyAdminOtp(email, otp));
   res.cookie("token", token, COOKIE_OPTIONS);
-  res.json({ success: true, user: profile });
+  res.json({ success: true, user: profile, token });
 }
 
 export async function forgotPassword(req: Request, res: Response) {
