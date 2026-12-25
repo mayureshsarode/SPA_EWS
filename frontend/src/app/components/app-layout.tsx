@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { BarChart3, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "../contexts/auth-context";
 import { accessOf, homeFor, isStudent, menuFor, roleName } from "../lib/access";
 import { GlobalSearch } from "./global-search";
-import { cx } from "./kit";
+import { cx, Loading } from "./kit";
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -92,7 +92,7 @@ export function AppLayout() {
             <ThemeToggle />
           </div>
         </header>
-        <main className={cx("p-4 sm:p-6", student && "max-md:pb-24")}><Outlet /></main>
+        <main className={cx("p-4 sm:p-6", student && "max-md:pb-24")}><Suspense fallback={<Loading />}><Outlet /></Suspense></main>
       </div>
 
       {/* Students mostly use a phone, so their five pages are always one tap away */}
