@@ -1,9 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import {
-  Activity,
-  Filter,
-  Search,
+  Activity, Search,
   AlertTriangle,
   Settings,
   UserPlus,
@@ -14,7 +12,7 @@ import {
   User,
   Loader2,
   ChevronLeft,
-  ChevronRight,
+  ChevronRight
 } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
 import { HistoryCleanup } from "../components/history-cleanup";

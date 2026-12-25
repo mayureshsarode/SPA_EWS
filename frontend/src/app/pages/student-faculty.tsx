@@ -2,8 +2,7 @@ import { motion } from "motion/react";
 import {
   Mail,
   MessageSquare,
-  BookOpen,
-  Star,
+  BookOpen
 } from "lucide-react";
 import { api } from "../lib/api";
 import { StudentLayout } from "../components/student-layout";

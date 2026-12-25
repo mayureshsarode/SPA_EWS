@@ -2,16 +2,10 @@ import { Link } from "react-router";
 import { motion } from "motion/react";
 import {
   AlertTriangle,
-  BarChart3,
-  Shield,
-  Zap,
+  BarChart3, Zap,
   Database,
-  TrendingUp,
-  CheckCircle,
-  Users,
-  BookOpen,
-  ArrowRight,
-  Sparkles,
+  TrendingUp, ArrowRight,
+  Sparkles
 } from "lucide-react";
 import { ThemeToggle } from "../components/theme-toggle";
 import { AnimatedCounter } from "../components/animated-counter";
@@ -272,7 +266,6 @@ export function LandingPage() {
               { num: 2, title: "Analyze Performance", desc: "Our rule-based engine analyzes data against configurable thresholds to classify student performance levels.", icon: BarChart3 },
               { num: 3, title: "Generate Warnings", desc: "Receive automated alerts for at-risk students, enabling timely intervention and support.", icon: AlertTriangle },
             ].map((step, i) => {
-              const StepIcon = step.icon;
               return (
                 <motion.div
                   key={i}

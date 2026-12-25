@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "motion/react";
-import { Save, AlertTriangle, ShieldCheck, Settings as SettingsIcon, Loader2, CheckCircle } from "lucide-react";
+import { Save, AlertTriangle, ShieldCheck, Loader2, CheckCircle } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
 import { api } from "../lib/api";
 

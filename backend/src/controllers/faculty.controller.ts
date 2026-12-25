@@ -1,12 +1,12 @@
 import { Request, Response } from "express";
 import { getFacultyDashboard, getStudentProfileForFaculty } from "../services/faculty.service";
+import { updateFacultyProfile } from "../services/faculty.service";
 import {
-  getFacultyAlerts,
-  updateFacultyProfile,
+  exportDefaultersCSV,
   exportFacultyAttendanceCSV,
   exportFacultyMarksCSV,
-  exportDefaultersCSV,
-} from "../services/admin.service";
+  getFacultyAlerts,
+} from "../services/faculty-export.service";
 import { addFollowUp, getFollowUps, getMyFollowUps, reviewFollowUp } from "../services/follow-up.service";
 
 export async function dashboard(req: Request, res: Response) {

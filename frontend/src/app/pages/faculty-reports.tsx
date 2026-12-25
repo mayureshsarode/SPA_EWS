@@ -1,7 +1,7 @@
 import { downloadFile } from "../lib/api";
 import { useState } from "react";
 import { motion } from "motion/react";
-import { FileText, Download, Filter, Calendar, BarChart3, Users, BookOpen, Loader2 } from "lucide-react";
+import { FileText, Download, Calendar, BarChart3, Users, Loader2 } from "lucide-react";
 import { FacultyLayout } from "../components/faculty-layout";
 
 const quickExports = [

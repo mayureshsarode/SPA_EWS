@@ -1,5 +1,5 @@
 import { httpError } from "../lib/http-error";
-import { getDepartmentScope } from "./access.service";
+import { assertWholeCollege } from "./admin-access";
 import prisma from "../config/prisma";
 import type { Thresholds } from "../lib/risk";
 import { markPredictionsStale } from "./prediction-cache.service";
@@ -45,7 +45,7 @@ export async function setConfigBulk(
   entries: Record<string, string>,
   userId: string
 ) {
-  if ((await getDepartmentScope(userId)) !== null) throw httpError(403, "Only a super admin can change college settings");
+  await assertWholeCollege(userId);
   const updates = Object.entries(entries).map(([key, value]) =>
     prisma.systemConfig.upsert({
       where: { key },
@@ -69,4 +69,58 @@ export async function setConfigBulk(
   });
 
   return { message: "Configuration updated successfully" };
+}
+
+/**
+ * Save system thresholds.
+ */
+export async function saveThresholds(data: {
+  attendance_threshold?: number;
+  marks_threshold?: number;
+}, userId: string) {
+  await assertWholeCollege(userId);
+  for (const key of ["attendance_threshold", "marks_threshold"] as const) {
+    const value = data[key];
+    if (value !== undefined && !(typeof value === "number" && value >= 0 && value <= 100)) {
+      throw httpError(400, `${key} must be a number between 0 and 100`);
+    }
+  }
+
+  const updates: Promise<any>[] = [];
+
+  if (data.attendance_threshold !== undefined) {
+    updates.push(
+      prisma.systemConfig.upsert({
+        where: { key: "attendance_threshold" },
+        update: { value: String(data.attendance_threshold) },
+        create: { key: "attendance_threshold", value: String(data.attendance_threshold) },
+      })
+    );
+  }
+
+  if (data.marks_threshold !== undefined) {
+    updates.push(
+      prisma.systemConfig.upsert({
+        where: { key: "marks_threshold" },
+        update: { value: String(data.marks_threshold) },
+        create: { key: "marks_threshold", value: String(data.marks_threshold) },
+      })
+    );
+  }
+
+  await Promise.all(updates);
+  await markPredictionsStale({}); // the limits decide the minimum risk level
+
+  // Audit log
+  await prisma.auditLog.create({
+    data: {
+      action: "THRESHOLDS_UPDATED",
+      entityType: "SystemConfig",
+      entityId: "thresholds",
+      userId,
+      details: JSON.stringify(data),
+    },
+  });
+
+  return { message: "Thresholds saved successfully" };
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Building2, Search, Plus, Edit2, Trash2, Users, BookOpen, AlertTriangle, Loader2, X, Save } from "lucide-react";
+import { Building2, Plus, Edit2, Trash2, Users, BookOpen, AlertTriangle, Loader2, X } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
 import { api } from "../lib/api";
 
@@ -17,7 +17,6 @@ interface Department {
 export function AdminDepartments() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
 
   const [showModal, setShowModal] = useState(false);
   const [editingDept, setEditingDept] = useState<Department | null>(null);
@@ -53,12 +52,6 @@ export function AdminDepartments() {
   useEffect(() => {
     fetchDepartments();
   }, []);
-
-  const filteredDepts = departments.filter(
-    (d) =>
-      d.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      d.code.toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   const handleOpenAdd = () => {
     setEditingDept(null);
@@ -117,7 +110,7 @@ export function AdminDepartments() {
           <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-indigo-500" /></div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {filteredDepts.map((dept, i) => (
+            {departments.map((dept, i) => (
               <motion.div
                 key={dept.id}
                 className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-lg transition-all p-6"

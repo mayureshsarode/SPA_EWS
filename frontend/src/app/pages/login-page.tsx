@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { Lock, Mail, Users, User, ShieldCheck, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useAuth } from "../contexts/auth-context";
-import { api } from "../lib/api";
 
 type RoleType = "student" | "faculty" | "admin";
 

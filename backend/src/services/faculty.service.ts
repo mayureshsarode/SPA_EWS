@@ -318,3 +318,21 @@ export async function getClassCoordinatorStats(userId: string) {
 
   return result;
 }
+
+export async function updateFacultyProfile(userId: string, data: { name?: string; designation?: string; notificationPrefs?: Record<string, boolean> }) {
+  const updates: Promise<any>[] = [];
+
+  const userUpdate: any = {};
+  if (data.name) userUpdate.name = data.name;
+  if (data.notificationPrefs) userUpdate.notificationPrefs = data.notificationPrefs;
+  
+  if (Object.keys(userUpdate).length > 0) {
+    updates.push(prisma.user.update({ where: { id: userId }, data: userUpdate }));
+  }
+  if (data.designation) {
+    updates.push(prisma.facultyProfile.update({ where: { userId }, data: { designation: data.designation } }));
+  }
+
+  await Promise.all(updates);
+  return { message: "Profile updated successfully" };
+}

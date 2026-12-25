@@ -80,6 +80,7 @@ Start MongoDB before the backend. If the first connection fails, chat stays unav
 | Backend types | `backend` | `npx tsc --noEmit` |
 | Backend unit tests | `backend` | `npm test` |
 | API tests, with the backend running on a local database named `…_test` | `backend` | `npm run test:api` |
+| Frontend types | `frontend` | `npm run typecheck` |
 | Frontend build | `frontend` | `npm run build` |
 | ML tests | `ml_service` | `venv/Scripts/python -m pytest` |
 
