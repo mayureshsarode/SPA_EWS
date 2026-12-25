@@ -9,6 +9,7 @@ import { CURRENT_RECORD, currentSummary } from "./semester-record.service";
 const STUDENT_ROW = {
   id: true,
   userId: true,
+  prnNumber: true,
   division: true,
   currentSemester: true,
   user: { select: { name: true, email: true } },
@@ -56,6 +57,7 @@ export async function getFacultyDashboard(userId: string) {
     return {
       id: s.userId,
       profileId: s.id,
+      prn: s.prnNumber,
       name: s.user.name,
       email: s.user.email,
       attendance: summary.attendance,

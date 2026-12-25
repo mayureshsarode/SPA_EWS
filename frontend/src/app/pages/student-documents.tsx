@@ -163,7 +163,7 @@ export function StudentDocuments() {
             <AnimatePresence mode="wait">
               {uploadStatus === "idle" && !selectedFile && (
                 <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-500/20">
+                  <div className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-500/20">
                     <Upload className="w-7 h-7 text-white" />
                   </div>
                   <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">Drop your PDF here</h3>
@@ -174,7 +174,7 @@ export function StudentDocuments() {
 
               {uploadStatus === "idle" && selectedFile && (
                 <motion.div key="selected" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-500 to-slate-600 flex items-center justify-center mx-auto mb-4 shadow-lg">
+                  <div className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-500 to-slate-600 flex items-center justify-center mx-auto mb-4 shadow-lg">
                     <FileText className="w-7 h-7 text-white" />
                   </div>
                   <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-1">{selectedFile.name}</h3>
@@ -196,7 +196,7 @@ export function StudentDocuments() {
               {(uploadStatus === "uploading" || uploadStatus === "analyzing") && (
                 <motion.div key="processing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <motion.div
-                    className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center mx-auto mb-4"
+                    className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center mx-auto mb-4"
                     animate={{ rotate: 360 }}
                     transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
                   >
@@ -211,7 +211,7 @@ export function StudentDocuments() {
 
               {uploadStatus === "success" && (
                 <motion.div key="success" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20">
+                  <div className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20">
                     <CheckCircle className="w-7 h-7 text-white" />
                   </div>
                   <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">Report Processed!</h3>
@@ -224,7 +224,7 @@ export function StudentDocuments() {
 
               {uploadStatus === "error" && (
                 <motion.div key="error" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-500 to-red-500 flex items-center justify-center mx-auto mb-4">
+                  <div className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-500 to-red-500 flex items-center justify-center mx-auto mb-4">
                     <X className="w-7 h-7 text-white" />
                   </div>
                   <h3 className="font-bold text-rose-600 dark:text-rose-400 text-lg mb-2">Upload Failed</h3>
@@ -269,7 +269,7 @@ export function StudentDocuments() {
                   >
                     <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                        <div className="shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
                           <BarChart3 className="w-5 h-5 text-white" />
                         </div>
                         <div>

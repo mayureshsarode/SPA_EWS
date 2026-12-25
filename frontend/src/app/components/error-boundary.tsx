@@ -100,7 +100,7 @@ export class ErrorBoundary extends Component<Props, State> {
         </div>
 
         <div className="relative z-10 text-center max-w-md">
-          <div className={`w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-8 shadow-2xl ${isNetworkError ? "bg-gradient-to-br from-amber-500 to-orange-500 shadow-amber-500/25" : "bg-gradient-to-br from-rose-500 to-red-500 shadow-rose-500/25"}`}>
+          <div className={`shrink-0 w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-8 shadow-2xl ${isNetworkError ? "bg-gradient-to-br from-amber-500 to-orange-500 shadow-amber-500/25" : "bg-gradient-to-br from-rose-500 to-red-500 shadow-rose-500/25"}`}>
             {isNetworkError
               ? <WifiOff className="w-10 h-10 text-white" />
               : <AlertTriangle className="w-10 h-10 text-white" />}

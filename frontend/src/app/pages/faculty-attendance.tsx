@@ -227,7 +227,7 @@ export function FacultyAttendance() {
               return (
                 <motion.div
                   key={student.enrollmentId}
-                  className={`flex items-center justify-between p-4 transition-colors ${
+                  className={`flex flex-wrap items-center justify-between gap-3 p-4 transition-colors ${
                     status === "PRESENT" ? "bg-emerald-50/50 dark:bg-emerald-950/10" :
                     status === "DL" ? "bg-indigo-50/50 dark:bg-indigo-950/10" :
                     "hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -238,7 +238,7 @@ export function FacultyAttendance() {
                 >
                   <div className="flex items-center gap-4">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-300 ${
+                      className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-300 ${
                         status === "PRESENT" ? "bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/20" :
                         status === "DL" ? "bg-gradient-to-br from-indigo-500 to-violet-500 shadow-lg shadow-indigo-500/20" :
                         "bg-slate-200 dark:bg-slate-700"
@@ -256,10 +256,10 @@ export function FacultyAttendance() {
                   </div>
                   
                   {/* 3-way toggle */}
-                  <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                  <div className="w-full sm:w-auto flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
                     <button
                       onClick={() => setAttendance(student.enrollmentId, "PRESENT")}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      className={`flex-1 sm:flex-none px-4 py-2.5 sm:py-1.5 rounded-lg text-xs font-bold transition-all ${
                         status === "PRESENT" ? "bg-emerald-500 text-white shadow-sm" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
                       }`}
                     >
@@ -267,7 +267,7 @@ export function FacultyAttendance() {
                     </button>
                     <button
                       onClick={() => setAttendance(student.enrollmentId, "DL")}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      className={`flex-1 sm:flex-none px-4 py-2.5 sm:py-1.5 rounded-lg text-xs font-bold transition-all ${
                         status === "DL" ? "bg-indigo-500 text-white shadow-sm" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
                       }`}
                     >
@@ -275,7 +275,7 @@ export function FacultyAttendance() {
                     </button>
                     <button
                       onClick={() => setAttendance(student.enrollmentId, "ABSENT")}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      className={`flex-1 sm:flex-none px-4 py-2.5 sm:py-1.5 rounded-lg text-xs font-bold transition-all ${
                         status === "ABSENT" ? "bg-rose-500 text-white shadow-sm" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
                       }`}
                     >
@@ -290,7 +290,7 @@ export function FacultyAttendance() {
 
         {/* Submit */}
         <motion.div
-          className="flex justify-end"
+          className="sticky bottom-4 z-10 sm:static flex justify-end"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.3 }}

@@ -148,7 +148,7 @@ export function AdminDashboard() {
                   transition={{ duration: 0.4, delay: i * 0.1 }}
                 >
                   <div className="flex items-center justify-between mb-4">
-                    <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${card.gradient} flex items-center justify-center shadow-lg ${card.shadow}`}>
+                    <div className={`shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br ${card.gradient} flex items-center justify-center shadow-lg ${card.shadow}`}>
                       <CardIcon className="w-6 h-6 text-white" />
                     </div>
                     <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
@@ -171,7 +171,7 @@ export function AdminDashboard() {
               transition={{ duration: 0.4, delay: 0.4 }}
             >
               <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
+                <div className="shrink-0 w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
                   <Shield className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <div>
@@ -225,7 +225,7 @@ export function AdminDashboard() {
               transition={{ duration: 0.4, delay: 0.5 }}
             >
               <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/30 flex items-center justify-center">
+                <div className="shrink-0 w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/30 flex items-center justify-center">
                   <Activity className="w-5 h-5 text-violet-600 dark:text-violet-400" />
                 </div>
                 <div>
@@ -273,7 +273,7 @@ export function AdminDashboard() {
             transition={{ duration: 0.4, delay: 0.6 }}
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
+              <div className="shrink-0 w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
                 <Sliders className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
               </div>
               <div>
@@ -352,7 +352,7 @@ export function AdminDashboard() {
           >
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center">
+                <div className="shrink-0 w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center">
                   <Users className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div>
@@ -367,7 +367,7 @@ export function AdminDashboard() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="stack-table w-full">
                 <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase">Name</th>
@@ -387,7 +387,7 @@ export function AdminDashboard() {
                     >
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${u.role === 'STUDENT' ? 'from-emerald-500 to-teal-500' : 'from-blue-500 to-cyan-500'} flex items-center justify-center text-white text-sm font-bold shadow-sm`}>
+                          <div className={`shrink-0 w-9 h-9 rounded-full bg-gradient-to-br ${u.role === 'STUDENT' ? 'from-emerald-500 to-teal-500' : 'from-blue-500 to-cyan-500'} flex items-center justify-center text-white text-sm font-bold shadow-sm`}>
                             {u.name.charAt(0)}
                           </div>
                           <div className="flex flex-col">
@@ -396,7 +396,7 @@ export function AdminDashboard() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td data-label="Role" className="px-4 py-4">
                         <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold ${
                           u.role === 'STUDENT' ? 'bg-blue-100 text-blue-700' : 
                           u.role === 'ADMIN' ? 'bg-purple-100 text-purple-700' : 
@@ -405,11 +405,11 @@ export function AdminDashboard() {
                           {u.role}
                         </span>
                       </td>
-                      <td className="px-4 py-4 text-sm text-slate-600 dark:text-slate-400">{u.departmentCode || u.department}</td>
-                      <td className="px-4 py-4">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Active
+                      <td data-label="Department" className="px-4 py-4 text-sm text-slate-600 dark:text-slate-400">{u.departmentCode || u.department}</td>
+                      <td data-label="Status" className="px-4 py-4">
+                        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${u.active ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300"}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${u.active ? "bg-emerald-500" : "bg-slate-500"}`} />
+                          {u.active ? "Active" : "Deactivated"}
                         </span>
                       </td>
                     </motion.tr>
@@ -427,7 +427,7 @@ export function AdminDashboard() {
             transition={{ duration: 0.4, delay: 0.8 }}
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center">
+              <div className="shrink-0 w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center">
                 <FileText className="w-5 h-5 text-amber-600 dark:text-amber-400" />
               </div>
               <div>
@@ -449,7 +449,7 @@ export function AdminDashboard() {
                   className="group p-5 rounded-xl border-2 border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600 hover:shadow-lg dark:hover:shadow-indigo-500/5 transition-all duration-300 text-left"
                   whileHover={{ y: -4 }}
                 >
-                  <div className={`w-10 h-10 rounded-lg bg-gradient-to-br ${report.gradient} flex items-center justify-center shadow-sm mb-3`}>
+                  <div className={`shrink-0 w-10 h-10 rounded-lg bg-gradient-to-br ${report.gradient} flex items-center justify-center shadow-sm mb-3`}>
                     <Download className="w-5 h-5 text-white" />
                   </div>
                   <div className="font-semibold text-slate-900 dark:text-white mb-1">{report.title}</div>
@@ -464,7 +464,7 @@ export function AdminDashboard() {
                 className="group p-5 rounded-xl border-2 border-violet-200 dark:border-violet-800 hover:border-violet-400 dark:hover:border-violet-600 hover:shadow-lg hover:shadow-violet-500/10 transition-all duration-300 text-left disabled:opacity-60"
                 whileHover={{ y: mlRunning ? 0 : -4 }}
               >
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm mb-3">
+                <div className="shrink-0 w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-sm mb-3">
                   <Activity className={`w-5 h-5 text-white ${mlRunning ? "animate-pulse" : ""}`} />
                 </div>
                 <div className="font-semibold text-slate-900 dark:text-white mb-1">{mlRunning ? "Running..." : "Run ML Batch"}</div>

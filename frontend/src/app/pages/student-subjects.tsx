@@ -107,7 +107,7 @@ export function StudentSubjects() {
                   className="w-full p-6 text-left flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                 >
                   <div className="flex items-center gap-4">
-                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+                    <div className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center ${
                       subject.attendance >= 75 ? "bg-emerald-50 dark:bg-emerald-950/30" : subject.attendance >= 60 ? "bg-amber-50 dark:bg-amber-950/30" : "bg-rose-50 dark:bg-rose-950/30"
                     }`}>
                       <BookOpen className={`w-6 h-6 ${

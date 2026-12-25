@@ -125,7 +125,7 @@ export function StudentDashboard() {
 
   return (
     <StudentLayout activeItem="Dashboard">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-6xl mx-auto sm:px-6 sm:py-8">
         {/* Welcome Section */}
         <motion.div
           className="mb-8"
@@ -133,23 +133,23 @@ export function StudentDashboard() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
         >
-          <div className="flex items-center gap-4 mb-2">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg shadow-indigo-500/25">
+          <div className="flex items-start sm:items-center gap-4 mb-2">
+            <div className="shrink-0 w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg shadow-indigo-500/25">
               {student?.name?.split(" ").map((n: string) => n[0]).join("") || "JD"}
             </div>
             <div>
-              <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
                 Welcome, {student?.name || "John Doe"}
               </h1>
               <p className="text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-1.5 mt-1">
                 <span>ID: {student.prnNumber || student.id?.substring(0,8)}</span>
-                <span>•</span>
+                <span className="hidden sm:inline">•</span>
                 <span>{student.department || "Unknown Dept"}</span>
-                <span>•</span>
+                <span className="hidden sm:inline">•</span>
                 <span>Division {student.division || "A"}</span>
                 {mentor && (
                   <>
-                    <span>•</span>
+                    <span className="hidden sm:inline">•</span>
                     <span className="inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/30">
                       Mentor: {mentor.name}
                     </span>
@@ -157,7 +157,7 @@ export function StudentDashboard() {
                 )}
                 {student.classTeacher && (
                   <>
-                    <span>•</span>
+                    <span className="hidden sm:inline">•</span>
                     <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/30">
                       Class Teacher: {student.classTeacher.name}
                     </span>
@@ -207,7 +207,7 @@ export function StudentDashboard() {
             transition={{ duration: 0.4, delay: 0.1 }}
           >
             <div className="flex items-center justify-between mb-4">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center">
+              <div className="shrink-0 w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center">
                 <Calendar className="w-6 h-6 text-blue-600 dark:text-blue-400" />
               </div>
               {currentAttendance >= 75 ? (
@@ -249,7 +249,7 @@ export function StudentDashboard() {
             transition={{ duration: 0.4, delay: 0.2 }}
           >
             <div className="flex items-center justify-between mb-4">
-              <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
+              <div className="shrink-0 w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
                 <Target className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
               </div>
               {!marksEntered ? null : currentMarks >= 60 ? (
@@ -425,7 +425,7 @@ export function StudentDashboard() {
             transition={{ duration: 0.4, delay: 0.5 }}
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-violet-100 dark:bg-violet-950/30 flex items-center justify-center">
+              <div className="shrink-0 w-10 h-10 rounded-xl bg-violet-100 dark:bg-violet-950/30 flex items-center justify-center">
                 <Trophy className="w-5 h-5 text-violet-600 dark:text-violet-400" />
               </div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">Career Readiness (External Assessments)</h2>
@@ -436,7 +436,7 @@ export function StudentDashboard() {
                 <div key={idx} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-md transition-shadow">
                   <div className="bg-gradient-to-r from-slate-50 to-white dark:from-slate-800/50 dark:to-slate-900 p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                      <div className="shrink-0 w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                         <Trophy className="w-6 h-6"/>
                       </div>
                       <div>

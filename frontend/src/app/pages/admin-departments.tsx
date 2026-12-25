@@ -119,8 +119,8 @@ export function AdminDepartments() {
                 transition={{ delay: i * 0.05 }}
               >
                 <div className="flex justify-between items-start mb-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
                       <Building2 className="w-7 h-7" />
                     </div>
                     <div>
@@ -145,7 +145,7 @@ export function AdminDepartments() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 border-t border-slate-100 dark:border-slate-800 pt-5">
+                <div className="grid grid-cols-3 gap-2 sm:gap-4 border-t border-slate-100 dark:border-slate-800 pt-5">
                   <div>
                     <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1"><Users className="w-4 h-4"/>Students</p>
                     <p className="text-xl font-bold text-slate-900 dark:text-white">{dept.studentCount}</p>
@@ -170,9 +170,9 @@ export function AdminDepartments() {
         {deleteTarget && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setDeleteTarget(null)} />
-            <motion.div className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
+            <motion.div className="relative z-10 w-full max-w-md max-h-full overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/30 flex items-center justify-center">
+                <div className="shrink-0 w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/30 flex items-center justify-center">
                   <AlertTriangle className="w-6 h-6 text-rose-600" />
                 </div>
                 <div>
@@ -211,7 +211,7 @@ export function AdminDepartments() {
         {showModal && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowModal(false)} />
-            <motion.form onSubmit={handleSave} className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-xl overflow-hidden">
+            <motion.form onSubmit={handleSave} className="relative z-10 w-full max-w-md max-h-full overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-xl">
               <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <h2 className="text-lg font-bold">{editingDept ? "Edit Department" : "New Department"}</h2>
                 <button type="button" onClick={() => setShowModal(false)}><X className="w-5 h-5 opacity-60" /></button>

@@ -1,3 +1,45 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+/* Phones: a table with this class shows each row as a card; data-label names the value */
+@media (width < 40rem) {
+  .stack-table,
+  .stack-table tbody {
+    display: block;
+  }
+  .stack-table thead,
+  .stack-table .phone-hide {
+    display: none;
+  }
+  .stack-table tr {
+    display: block;
+    padding: 0.75rem 1rem;
+  }
+  .stack-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .stack-table td:first-child {
+    text-align: left;
+  }
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    opacity: 0.65;
+  }
+
+  /* iPhones zoom in on fields with smaller text */
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

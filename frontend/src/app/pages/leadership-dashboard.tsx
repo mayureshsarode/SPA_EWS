@@ -87,7 +87,7 @@ export function LeadershipDashboard() {
                 transition={{ duration: 0.35, delay: i * 0.08 }}
                 className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800"
               >
-                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${stat.gradient} flex items-center justify-center mb-3 shadow-lg`}>
+                <div className={`shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br ${stat.gradient} flex items-center justify-center mb-3 shadow-lg`}>
                   <Icon className="w-5 h-5 text-white" />
                 </div>
                 <div className="text-3xl font-black text-slate-900 dark:text-white mb-1">
@@ -134,21 +134,21 @@ export function LeadershipDashboard() {
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <th className="w-32 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 pb-3 pr-4">Department</th>
+                  <th className="sm:w-32 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 pb-3 pr-2 sm:pr-4"><span className="hidden sm:inline">Department</span><span className="sm:hidden">Sem</span></th>
                   {SEMESTERS.map((s) => (
-                    <th key={s} className="text-xs font-semibold text-slate-500 dark:text-slate-400 pb-3 px-1 text-center">Sem {s}</th>
+                    <th key={s} className="text-xs font-semibold text-slate-500 dark:text-slate-400 pb-3 px-0.5 sm:px-1 text-center"><span className="hidden sm:inline">Sem </span>{s}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {activeDepartments.map((dept: any) => (
                   <tr key={dept.id}>
-                    <td className="pr-4 py-1 text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{dept.name}</td>
+                    <td className="pr-2 sm:pr-4 py-1 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap"><span className="hidden sm:inline">{dept.name}</span><span className="sm:hidden">{dept.code}</span></td>
                     {SEMESTERS.map((sem) => {
                       const cell = dept.semesters[sem];
                       if (!cell) {
                         return (
-                          <td key={sem} className="px-1 py-1">
+                          <td key={sem} className="px-0.5 sm:px-1 py-1">
                             <div className="h-10 rounded-lg flex items-center justify-center bg-slate-100 dark:bg-slate-800/30 text-slate-400">—</div>
                           </td>
                         );
@@ -156,14 +156,14 @@ export function LeadershipDashboard() {
                       const score = Math.round((cell.atRisk / cell.total) * 100);
                       const isHovered = hoveredCell?.dept === dept.id && hoveredCell?.sem === sem;
                       return (
-                        <td key={sem} className="px-1 py-1">
+                        <td key={sem} className="px-0.5 sm:px-1 py-1">
                           <motion.div
                             onMouseEnter={() => setHoveredCell({ dept: dept.id, sem })}
                             onMouseLeave={() => setHoveredCell(null)}
                             className={`relative h-10 rounded-lg flex items-center justify-center cursor-default transition-all duration-150 ${riskColor(score)} ${isHovered ? "shadow-md z-10" : ""}`}
                             whileHover={{ scale: 1.1 }}
                           >
-                            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 select-none">{score}%</span>
+                            <span className="text-[10px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 select-none">{score}%</span>
                             {isHovered && (
                               <div className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-bold whitespace-nowrap z-20 shadow-xl">
                                 {cell.atRisk} of {cell.total} students, {cell.critical} critical

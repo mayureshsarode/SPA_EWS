@@ -30,7 +30,7 @@ export function NotFoundPage() {
       >
         {/* Icon */}
         <motion.div
-          className="w-24 h-24 rounded-3xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-indigo-500/30"
+          className="shrink-0 w-24 h-24 rounded-3xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-indigo-500/30"
           animate={{ rotate: [0, -5, 5, -3, 3, 0] }}
           transition={{ delay: 0.5, duration: 0.6 }}
         >

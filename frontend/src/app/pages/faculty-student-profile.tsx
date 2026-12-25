@@ -83,7 +83,7 @@ export function FacultyStudentProfile() {
         </div>
 
         {/* Profile Header */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm flex flex-col md:flex-row gap-8 items-start relative overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 sm:p-8 shadow-sm flex flex-col md:flex-row gap-6 sm:gap-8 items-center md:items-start relative overflow-hidden">
           <div className={`absolute top-0 right-0 w-64 h-64 blur-3xl -z-10 opacity-20 bg-gradient-to-br ${
              profile?.status === "critical" ? "from-rose-500 to-red-500" :
              profile?.status === "warning" ? "from-amber-500 to-orange-500" :
@@ -114,7 +114,7 @@ export function FacultyStudentProfile() {
             </div>
           </div>
 
-          <div className="flex-shrink-0 grid grid-cols-2 gap-4">
+          <div className="w-full md:w-auto flex-shrink-0 grid grid-cols-2 gap-4">
             <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-4 text-center border border-slate-100 dark:border-slate-700">
                <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">ATTENDANCE</p>
                <p className="text-2xl font-black text-slate-900 dark:text-white">{profile.attendance}%</p>
@@ -127,7 +127,7 @@ export function FacultyStudentProfile() {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="grid grid-cols-2 sm:flex sm:gap-4 border-b border-slate-200 dark:border-slate-800">
           {[
             { id: "overview", label: "Academic Overview", icon: LineChart },
             { id: "ai-insights", label: "AI Insights", icon: BrainCircuit },
@@ -136,7 +136,7 @@ export function FacultyStudentProfile() {
           ].map(t => {
             const Icon = t.icon;
             return (
-              <button key={t.id} onClick={() => setActiveTab(t.id)} className={`pb-3 font-semibold px-4 flex items-center gap-2 border-b-2 transition-colors ${activeTab === t.id ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+              <button key={t.id} onClick={() => setActiveTab(t.id)} className={`py-3 sm:pt-0 text-sm sm:text-base text-left font-semibold px-2 sm:px-4 flex items-center gap-2 border-b-2 transition-colors ${activeTab === t.id ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
                 <Icon className="w-4 h-4"/> {t.label}
               </button>
             )
@@ -150,15 +150,15 @@ export function FacultyStudentProfile() {
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
                <h3 className="text-lg font-bold mb-4">Course Performance</h3>
                <div className="overflow-x-auto">
-                 <table className="w-full text-left text-sm">
+                 <table className="stack-table w-full text-left text-sm">
                    <thead className="text-slate-500 border-b dark:border-slate-800"><tr><th className="pb-3">Course</th><th className="pb-3">Faculty</th><th className="pb-3 text-right">Attendance</th><th className="pb-3 text-right">Marks</th></tr></thead>
                    <tbody className="divide-y dark:divide-slate-800">
                       {profile.subjects?.map((s: any, i: number) => (
                         <tr key={i}>
                           <td className="py-4 font-bold">{s.name} <span className="text-xs text-slate-400 block font-normal">{s.code}</span></td>
-                          <td className="py-4 text-slate-600 dark:text-slate-400">{s.faculty}</td>
-                          <td className="py-4 text-right font-medium text-slate-900 dark:text-white">{s.attendance}%</td>
-                          <td className="py-4 text-right font-medium text-slate-900 dark:text-white">{s.cieMarks ?? "N/A"}</td>
+                          <td data-label="Teacher" className="py-4 text-slate-600 dark:text-slate-400">{s.faculty}</td>
+                          <td data-label="Attendance" className="py-4 text-right font-medium text-slate-900 dark:text-white">{s.attendance}%</td>
+                          <td data-label="Marks" className="py-4 text-right font-medium text-slate-900 dark:text-white">{s.cieMarks ?? "N/A"}</td>
                         </tr>
                       ))}
                    </tbody>
@@ -171,12 +171,12 @@ export function FacultyStudentProfile() {
         {activeTab === "follow-ups" && studentId && <FollowUps studentId={studentId} />}
 
         {activeTab === "ai-insights" && (
-           <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 rounded-3xl border border-indigo-500/20 p-8 shadow-2xl relative overflow-hidden">
+           <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 rounded-3xl border border-indigo-500/20 p-4 sm:p-8 shadow-2xl relative overflow-hidden">
              <div className="absolute top-0 right-0 p-8 opacity-10"><BrainCircuit className="w-48 h-48 text-indigo-500"/></div>
              
              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
                 <div className="flex items-center gap-4">
-                   <div className="w-14 h-14 rounded-2xl bg-indigo-500 text-white flex items-center justify-center shadow-xl shadow-indigo-500/40">
+                   <div className="shrink-0 w-14 h-14 rounded-2xl bg-indigo-500 text-white flex items-center justify-center shadow-xl shadow-indigo-500/40">
                       <BrainCircuit className="w-8 h-8"/>
                    </div>
                    <div>
@@ -195,7 +195,7 @@ export function FacultyStudentProfile() {
              </div>
              
              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
-                <div className="lg:col-span-4 bg-white/5 backdrop-blur-xl rounded-3xl p-8 border border-white/10 flex flex-col items-center justify-center text-center">
+                <div className="lg:col-span-4 bg-white/5 backdrop-blur-xl rounded-3xl p-5 sm:p-8 border border-white/10 flex flex-col items-center justify-center text-center">
                    <p className="text-indigo-300 font-bold text-sm uppercase tracking-widest mb-4">Risk Probability</p>
                    <div className="relative w-32 h-32 flex items-center justify-center mb-4">
                       <svg className="w-full h-full transform -rotate-90">
@@ -217,7 +217,7 @@ export function FacultyStudentProfile() {
                 </div>
 
                 <div className="lg:col-span-8 space-y-6">
-                   <div className="bg-white/5 backdrop-blur-xl rounded-3xl p-8 border border-white/10">
+                   <div className="bg-white/5 backdrop-blur-xl rounded-3xl p-5 sm:p-8 border border-white/10">
                       <div className="flex items-center gap-3 mb-4 text-indigo-300 font-bold text-sm uppercase tracking-widest">
                          <Info className="w-4 h-4"/>
                          AI Mentor Insight
@@ -230,7 +230,7 @@ export function FacultyStudentProfile() {
                     {profile.mlProbabilities && (
                       <div className="bg-white/5 backdrop-blur-xl rounded-3xl p-6 border border-white/10">
                         <h4 className="text-indigo-300 font-bold text-xs mb-4 uppercase tracking-widest">Risk Probability Distribution</h4>
-                        <div className="grid grid-cols-3 gap-4">
+                        <div className="grid grid-cols-3 gap-2 sm:gap-4">
                           {[{key: 'CRITICAL', color: 'from-rose-500 to-red-500'},
                             {key: 'WARNING', color: 'from-amber-500 to-orange-500'},
                             {key: 'SAFE', color: 'from-emerald-500 to-teal-500'}
@@ -286,7 +286,7 @@ export function FacultyStudentProfile() {
                 <div key={idx} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
                   <div className="bg-gradient-to-r from-slate-50 to-white dark:from-slate-800/50 dark:to-slate-900 p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                      <div className="shrink-0 w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                         <Trophy className="w-6 h-6"/>
                       </div>
                       <div>
@@ -337,7 +337,7 @@ export function FacultyStudentProfile() {
               ))
             ) : (
               <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-12 text-center">
-                <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+                <div className="shrink-0 w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
                   <FileText className="w-8 h-8 text-slate-400"/>
                 </div>
                 <h3 className="text-xl font-bold mb-2">No External Assessments Found</h3>
