@@ -1,41 +1,58 @@
+import { lazy, Suspense, type ComponentType } from "react";
 import { createBrowserRouter } from "react-router";
+import { Loader2 } from "lucide-react";
 import { ProtectedRoute } from "./components/protected-route";
 
 import { LandingPage } from "./pages/landing-page";
 import { LoginPage } from "./pages/login-page";
 import { NotFoundPage } from "./pages/not-found";
 
-import { FacultyDashboard } from "./pages/faculty-dashboard";
-import { FacultyStudents } from "./pages/faculty-students";
-import { FacultyStudentProfile } from "./pages/faculty-student-profile";
-import { FacultyAttendance } from "./pages/faculty-attendance";
-import { FacultyCieMarks } from "./pages/faculty-cie-marks";
-import { FacultyCourses } from "./pages/faculty-courses";
-import { FacultyAlerts } from "./pages/faculty-alerts";
-import { FacultyReports } from "./pages/faculty-reports";
-import { FacultySettings } from "./pages/faculty-settings";
-import { FacultyClassCoordinator } from "./pages/faculty-cc";
-import { FacultyMessages } from "./pages/faculty-messages";
+/** Downloads a screen only when it is opened, so the first page appears sooner. */
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(() => load().then((module) => ({ default: module[name] })));
+}
 
-import { StudentDashboard } from "./pages/student-dashboard";
-import { StudentMessages } from "./pages/student-messages";
-import { StudentSubjects } from "./pages/student-subjects";
-import { StudentFaculty } from "./pages/student-faculty";
-import { StudentDocuments } from "./pages/student-documents";
+const FacultyDashboard = page(() => import("./pages/faculty-dashboard"), "FacultyDashboard");
+const FacultyStudents = page(() => import("./pages/faculty-students"), "FacultyStudents");
+const FacultyStudentProfile = page(() => import("./pages/faculty-student-profile"), "FacultyStudentProfile");
+const FacultyAttendance = page(() => import("./pages/faculty-attendance"), "FacultyAttendance");
+const FacultyCieMarks = page(() => import("./pages/faculty-cie-marks"), "FacultyCieMarks");
+const FacultyCourses = page(() => import("./pages/faculty-courses"), "FacultyCourses");
+const FacultyAlerts = page(() => import("./pages/faculty-alerts"), "FacultyAlerts");
+const FacultyReports = page(() => import("./pages/faculty-reports"), "FacultyReports");
+const FacultySettings = page(() => import("./pages/faculty-settings"), "FacultySettings");
+const FacultyClassCoordinator = page(() => import("./pages/faculty-cc"), "FacultyClassCoordinator");
+const FacultyMessages = page(() => import("./pages/faculty-messages"), "FacultyMessages");
 
-import { AdminDashboard } from "./pages/admin-dashboard";
-import { AdminAuditLog } from "./pages/admin-audit-log";
-import { AdminDepartments } from "./pages/admin-departments";
-import { AdminUsers } from "./pages/admin-users";
-import { AdminCourses } from "./pages/admin-courses";
-import { AdminAssignments } from "./pages/admin-assignments";
-import { AdminApprovals } from "./pages/admin-approvals";
-import { LeadershipDashboard } from "./pages/leadership-dashboard";
-import { AdminReports } from "./pages/admin-reports";
-import { AdminSettings } from "./pages/admin-settings";
+const StudentDashboard = page(() => import("./pages/student-dashboard"), "StudentDashboard");
+const StudentMessages = page(() => import("./pages/student-messages"), "StudentMessages");
+const StudentSubjects = page(() => import("./pages/student-subjects"), "StudentSubjects");
+const StudentFaculty = page(() => import("./pages/student-faculty"), "StudentFaculty");
+const StudentDocuments = page(() => import("./pages/student-documents"), "StudentDocuments");
+
+const AdminDashboard = page(() => import("./pages/admin-dashboard"), "AdminDashboard");
+const AdminAuditLog = page(() => import("./pages/admin-audit-log"), "AdminAuditLog");
+const AdminDepartments = page(() => import("./pages/admin-departments"), "AdminDepartments");
+const AdminUsers = page(() => import("./pages/admin-users"), "AdminUsers");
+const AdminCourses = page(() => import("./pages/admin-courses"), "AdminCourses");
+const AdminAssignments = page(() => import("./pages/admin-assignments"), "AdminAssignments");
+const AdminApprovals = page(() => import("./pages/admin-approvals"), "AdminApprovals");
+const LeadershipDashboard = page(() => import("./pages/leadership-dashboard"), "LeadershipDashboard");
+const AdminReports = page(() => import("./pages/admin-reports"), "AdminReports");
+const AdminSettings = page(() => import("./pages/admin-settings"), "AdminSettings");
 
 const guard = (roles: ("student" | "faculty" | "admin")[], element: React.ReactNode) => (
-  <ProtectedRoute allowedRoles={roles}>{element}</ProtectedRoute>
+  <ProtectedRoute allowedRoles={roles}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+          <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+        </div>
+      }
+    >
+      {element}
+    </Suspense>
+  </ProtectedRoute>
 );
 
 export const router = createBrowserRouter([

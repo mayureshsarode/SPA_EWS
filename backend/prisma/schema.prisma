@@ -73,6 +73,8 @@ model User {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([departmentId, role])
 }
 
 // ─── Student Tracking & Mentorship ───────────────────────────
@@ -87,7 +89,7 @@ model StudentProfile {
 
   coreBranchCode  String
   currentSemester Int // 1-8 (Sem 1 to Sem 8)
-  academicYear    String // "2025-26" format
+  academicYear    String // year of admission, "2025-26" format
   division        String
   batchNumber     Int?
 
@@ -114,6 +116,28 @@ model StudentProfile {
   lmsEngagement       LMSEngagement[]
   leaveRequests       LeaveRequest[]
   followUps           FollowUp[]
+  semesterRecords     SemesterRecord[]
+
+  @@index([mentorId])
+  @@index([currentSemester, division])
+}
+
+// A student's overall figures for one semester, so that dashboards do not add up every mark and
+// lecture again. Marks and attendance remain the source: these rows are rewritten together with
+// them, and "npm run db:rebuild-records" recreates all of them.
+model SemesterRecord {
+  studentId    String
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYear String // "2025-26" format
+  semester     Int
+
+  isCurrent  Boolean // the semester shown on dashboards; at most one per student
+  attendance Int // percent
+  marks      Int? // CIE percent; empty until the first test is entered
+
+  updatedAt DateTime @default(now())
+
+  @@id([studentId, academicYear, semester])
 }
 
 // ─── Faculty & Academic Roles ────────────────────────────────
@@ -190,12 +214,16 @@ model CourseOffering {
   facultyId String
   faculty   FacultyProfile @relation(fields: [facultyId], references: [id])
 
+  academicYear      String // the year this class was taught, "2025-26" format
   semester          Int
   divisionTarget    String?
   lecturesConducted Int     @default(0)
 
   enrollments CourseEnrollment[]
   lectures    Lecture[]
+
+  @@index([facultyId, academicYear])
+  @@index([courseId])
 }
 
 // ─── Lecture-wise Attendance ─────────────────────────────────
@@ -254,6 +282,7 @@ model CourseEnrollment {
   lectureRecords LectureAttendance[]
 
   @@unique([studentId, offeringId])
+  @@index([offeringId])
 }
 
 // Separate CIE test marks (CIE1, CIE2, CIE3)
@@ -264,13 +293,18 @@ model CIEAssessment {
 
   cieNumber     Int // 1, 2, or 3
   maxMarks      Float    @default(50)
-  marksObtained Float?
+  marksObtained Float? // the database refuses values below 0 or above maxMarks
   dateConducted DateTime @default(now())
 
   @@unique([enrollmentId, cieNumber])
 }
 
 // ─── Leave & DL Approval Workflow ────────────────────────────
+
+enum LeaveType {
+  DL
+  EXEMPTION
+}
 
 model LeaveRequest {
   id          String         @id @default(uuid())
@@ -280,7 +314,7 @@ model LeaveRequest {
   studentId String
   student   StudentProfile @relation(fields: [studentId], references: [id])
 
-  leaveType        String
+  leaveType        LeaveType
   reason           String
   proofDocumentUrl String?
 
@@ -294,9 +328,22 @@ model LeaveRequest {
 
   createdAt  DateTime  @default(now())
   resolvedAt DateTime?
+
+  @@index([studentId])
+  @@index([requesterId])
+  @@index([status, createdAt])
 }
 
 // ─── Mentor Follow-up ────────────────────────────────────────
+
+enum FollowUpAction {
+  COUNSELLING_SESSION
+  PHONE_CALL
+  WARNING_LETTER_SENT
+  MENTORING_MEETING
+  REMEDIAL_CLASS
+  OTHER
+}
 
 enum FollowUpOutcome {
   PENDING
@@ -314,10 +361,10 @@ model FollowUp {
   createdById String?
   createdBy   User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
-  action     String // "COUNSELLING_SESSION", "PARENT_CONTACT", ...
+  action     FollowUpAction
   notes      String
-  reviewDate DateTime? @db.Date
-  reminded   Boolean   @default(false)
+  reviewDate DateTime?      @db.Date
+  reminded   Boolean        @default(false)
 
   attendanceBefore Int
   marksBefore      Int?
@@ -338,17 +385,24 @@ model FollowUp {
 
 // ─── Notifications ───────────────────────────────────────────
 
+enum NotificationType {
+  info
+  success
+  warning
+  critical
+}
+
 model Notification {
   id     String @id @default(uuid())
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  type      String // "info", "success", "warning", "critical"
+  type      NotificationType
   title     String
   message   String
   link      String? // page to open
   readAt    DateTime?
-  createdAt DateTime  @default(now())
+  createdAt DateTime         @default(now())
 
   @@index([userId, createdAt])
 }
@@ -384,6 +438,8 @@ model ExternalAssessment {
   overallPercentile Float
 
   parsedAnalysisPayload Json?
+
+  @@index([studentId])
 }
 
 // ─── AI Layer: Past Academic History ─────────────────────────
@@ -419,6 +475,8 @@ model LMSEngagement {
   resourcesDownloaded       Int @default(0)
   assignmentsSubmittedLate  Int @default(0)
   assignmentsSubmittedEarly Int @default(0)
+
+  @@index([studentId])
 }
 
 // ─── System Configuration ────────────────────────────────────
@@ -441,4 +499,7 @@ model AuditLog {
   user       User     @relation(fields: [userId], references: [id])
   details    String? // JSON string with extra context
   createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
 }

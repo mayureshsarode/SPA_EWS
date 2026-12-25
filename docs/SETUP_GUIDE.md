@@ -90,6 +90,7 @@ GitHub runs all of these for every push (`.github/workflows/checks.yml`). After 
 | Problem | Cause |
 |---|---|
 | Missing table or column | New migrations have not been applied; run `npx prisma migrate deploy` |
+| Dashboards differ from marks edited directly in the database | Run `npm run db:rebuild-records` in `backend` |
 | "Too many wrong attempts" | The account is locked for 15 minutes |
 | "…have a CIE total without per-test marks" when saving | Protection against losing marks. Enter that student's per-test marks in the database first |
 | AI insight says a key is required | `GROQ_API_KEY` is not set |

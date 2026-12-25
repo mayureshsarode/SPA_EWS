@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { httpError } from "../lib/http-error";
 import {
   getAdminDashboard,
   getDepartments,
@@ -57,8 +58,10 @@ export async function deleteDepartmentHandler(req: Request, res: Response) {
 
 export async function users(req: Request, res: Response) {
   const { search, role } = req.query;
-  const data = await getUsers(search as string, role as string, req.user!.userId);
-  res.json({ success: true, data });
+  const page = req.query.page === undefined ? undefined : Number(req.query.page);
+  if (page !== undefined && !(Number.isInteger(page) && page >= 1 && page <= 100000)) throw httpError(400, "page must be a whole number from 1");
+  const { users, ...count } = await getUsers(search as string, role as string, req.user!.userId, page);
+  res.json({ success: true, data: users, ...count });
 }
 
 export async function courses(req: Request, res: Response) {

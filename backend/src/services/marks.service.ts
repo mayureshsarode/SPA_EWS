@@ -4,7 +4,7 @@ import { CIE_TEST_MAX, cieScore } from "../lib/risk";
 import { getThresholds } from "./config.service";
 import { NewNotification, notify } from "./notification.service";
 import { assertTeachesOffering } from "./attendance.service";
-import { markPredictionsStale } from "./prediction-cache.service";
+import { refreshStudents } from "./semester-record.service";
 
 /**
  * Returns students with their marks for one CIE test, plus the cumulative total.
@@ -94,22 +94,21 @@ export async function saveMarks(entries: MarksEntry[], cieNumber: number, facult
 
   // Set-based statements: the number of round trips does not grow with the class size
   const marks = entries.map((e) => e.marks);
-  await prisma.$transaction([
-    prisma.$executeRaw`
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`
       INSERT INTO "CIEAssessment" (id, "enrollmentId", "cieNumber", "maxMarks", "marksObtained")
       SELECT gen_random_uuid()::text, v.id, ${cieNumber}::int, ${CIE_TEST_MAX}::float8, v.marks
       FROM unnest(${ids}::text[], ${marks}::float8[]) AS v(id, marks)
-      ON CONFLICT ("enrollmentId", "cieNumber") DO UPDATE SET "marksObtained" = EXCLUDED."marksObtained"`,
-    prisma.$executeRaw`
+      ON CONFLICT ("enrollmentId", "cieNumber") DO UPDATE SET "marksObtained" = EXCLUDED."marksObtained"`;
+    await tx.$executeRaw`
       UPDATE "CourseEnrollment" AS e SET "cieMarks" = t.total
       FROM (
         SELECT "enrollmentId", SUM("marksObtained") AS total FROM "CIEAssessment"
         WHERE "enrollmentId" = ANY(${ids}::text[]) GROUP BY "enrollmentId"
       ) AS t
-      WHERE e.id = t."enrollmentId"`,
-  ]);
-
-  await markPredictionsStale({ courseEnrollments: { some: { id: { in: ids } } } });
+      WHERE e.id = t."enrollmentId"`;
+    await refreshStudents(tx, enrollments.map((e) => e.studentId));
+  }, { maxWait: 10000, timeout: 20000 });
 
   // Tell students about new or corrected marks, and mentors when a student drops below the limit
   const { marks_threshold: limit } = await getThresholds();

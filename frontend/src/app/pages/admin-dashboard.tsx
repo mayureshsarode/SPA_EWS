@@ -42,7 +42,7 @@ export function AdminDashboard() {
     Promise.allSettled([
       api('/admin/dashboard'),
       api('/admin/audit-log?limit=5'),
-      api('/admin/users?limit=5'),
+      api('/admin/users?page=1'),
       api('/admin/thresholds'),
     ]).then(([dashRes, logRes, userRes, threshRes]) => {
       if (dashRes.status === 'fulfilled') setStats(dashRes.value.data);

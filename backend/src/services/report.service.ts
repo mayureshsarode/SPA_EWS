@@ -3,9 +3,9 @@ import prisma from "../config/prisma";
 import { csvRow } from "../lib/csv";
 import { dateText, today } from "../lib/dates";
 import { httpError } from "../lib/http-error";
-import { CIE_TESTS, summarizeStudent } from "../lib/risk";
 import { getDepartmentScope } from "./access.service";
 import { getThresholds } from "./config.service";
+import { CURRENT_RECORD, currentSummary } from "./semester-record.service";
 
 const TITLES: Record<string, string> = {
   SUMMARY: "Department summary",
@@ -20,13 +20,13 @@ async function studentSummaries(scope: string | null) {
       include: {
         user: { select: { name: true, department: { select: { name: true, code: true } } } },
         mentor: { include: { user: { select: { name: true } } } },
-        courseEnrollments: { include: { offering: true, cieAssessments: CIE_TESTS } },
+        semesterRecords: CURRENT_RECORD,
       },
       orderBy: { prnNumber: "asc" },
     }),
     getThresholds(),
   ]);
-  return students.map((s) => ({ ...s, summary: summarizeStudent(s.courseEnrollments, s.currentSemester, thresholds) }));
+  return students.map((s) => ({ ...s, summary: currentSummary(s.semesterRecords, thresholds) }));
 }
 
 const average = (values: number[]) =>

@@ -15,6 +15,24 @@ export async function getDepartmentScope(requestingUserId: string): Promise<stri
 }
 
 /**
+ * Selects a teacher's classes that are running now: those with a student who is in that semester,
+ * and those without students yet. Classes of past semesters stay stored but are not listed.
+ */
+export async function currentOfferings(facultyUserId: string): Promise<Prisma.CourseOfferingWhereInput> {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT o.id FROM "CourseOffering" o
+    JOIN "FacultyProfile" f ON f.id = o."facultyId"
+    WHERE f."userId" = ${facultyUserId} AND (
+      NOT EXISTS (SELECT 1 FROM "CourseEnrollment" e WHERE e."offeringId" = o.id)
+      OR EXISTS (
+        SELECT 1 FROM "CourseEnrollment" e JOIN "StudentProfile" s ON s.id = e."studentId"
+        WHERE e."offeringId" = o.id AND s."currentSemester" = o.semester
+      )
+    )`;
+  return { id: { in: rows.map((r) => r.id) } };
+}
+
+/**
  * The students whose full profile this member of staff may see: their mentees, the students they
  * teach, the divisions they coordinate, and for an HOD or admin, the whole department.
  */

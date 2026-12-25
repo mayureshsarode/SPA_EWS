@@ -59,7 +59,7 @@ export function FacultyCourses() {
                   <div className="text-white">
                     <div className="text-xs font-medium text-indigo-200 mb-0.5">{course.courseCode}</div>
                     <h3 className="text-lg font-bold">{course.courseName}</h3>
-                    <div className="text-sm text-indigo-200">Semester {course.semester} — Division {course.division}</div>
+                    <div className="text-sm text-indigo-200">{course.academicYear} — Semester {course.semester} — Division {course.division}</div>
                   </div>
                 </div>
               </div>

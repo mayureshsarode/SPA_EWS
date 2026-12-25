@@ -5,7 +5,7 @@ import { httpError } from "../lib/http-error";
 import { attendancePercent } from "../lib/risk";
 import { getThresholds } from "./config.service";
 import { NewNotification, notify } from "./notification.service";
-import { markPredictionsStale } from "./prediction-cache.service";
+import { refreshStudents } from "./semester-record.service";
 
 /** The leave covering a date, by student profile id. */
 function approvedLeaves(date: Date) {
@@ -131,7 +131,7 @@ export async function markAttendance(
 
     const enrolled = await tx.courseEnrollment.findMany({
       where: { offeringId },
-      select: { id: true, student: { select: { leaveRequests: { where: approvedLeaves(date), select: { leaveType: true } } } } },
+      select: { id: true, studentId: true, student: { select: { leaveRequests: { where: approvedLeaves(date), select: { leaveType: true } } } } },
     });
     const result = new Map<string, LectureStatus>();
     for (const e of enrolled) {
@@ -151,11 +151,11 @@ export async function markAttendance(
     await tx.courseEnrollment.updateMany({ where: { id: { in: idsWith("PRESENT") } }, data: { lecturesAttended: { increment: 1 } } });
     await tx.courseEnrollment.updateMany({ where: { id: { in: idsWith("DL") } }, data: { dutyLeavesGranted: { increment: 1 } } });
     await tx.courseEnrollment.updateMany({ where: { id: { in: idsWith("EXEMPT") } }, data: { exemptedLectures: { increment: 1 } } });
+    // The lecture count changed for everyone enrolled, not only for the students in the list
+    await refreshStudents(tx, enrolled.map((e) => e.studentId));
     return result;
   }, { maxWait: 10000, timeout: 20000 });
 
-  // The lecture count changed for everyone enrolled, not only for the students in the list
-  await markPredictionsStale({ courseEnrollments: { some: { offeringId } } });
   await warnLowAttendance(offeringId, statuses);
 
   return { message: "Attendance marked successfully", count: statuses.size };

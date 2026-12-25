@@ -1,4 +1,4 @@
-import { FollowUp, FollowUpOutcome } from "@prisma/client";
+import { FollowUp, FollowUpAction, FollowUpOutcome } from "@prisma/client";
 import prisma from "../config/prisma";
 import { dateText, parseDate } from "../lib/dates";
 import { httpError } from "../lib/http-error";
@@ -6,7 +6,7 @@ import { CIE_TESTS, suggestOutcome, summarizeStudent } from "../lib/risk";
 import { canViewStudent } from "./access.service";
 import { getThresholds } from "./config.service";
 
-const ACTIONS = ["COUNSELLING_SESSION", "PHONE_CALL", "WARNING_LETTER_SENT", "MENTORING_MEETING", "REMEDIAL_CLASS", "OTHER"];
+const ACTIONS = Object.values(FollowUpAction);
 const OUTCOMES: FollowUpOutcome[] = ["IMPROVED", "NO_CHANGE", "WORSE"];
 
 async function currentFigures(studentUserId: string) {
@@ -83,7 +83,8 @@ export async function addFollowUp(
   userId: string,
   data: { action?: string; notes?: string; reviewDate?: string }
 ) {
-  if (!data.action || !ACTIONS.includes(data.action)) throw httpError(400, `action must be one of ${ACTIONS.join(", ")}`);
+  const action = data.action as FollowUpAction;
+  if (!ACTIONS.includes(action)) throw httpError(400, `action must be one of ${ACTIONS.join(", ")}`);
   if (typeof data.notes !== "string" || !data.notes.trim()) throw httpError(400, "notes are required");
   const reviewDate = data.reviewDate ? parseDate(data.reviewDate, "reviewDate") : null;
 
@@ -92,7 +93,7 @@ export async function addFollowUp(
     data: {
       studentId,
       createdById: userId,
-      action: data.action,
+      action,
       notes: data.notes.trim(),
       reviewDate,
       attendanceBefore: now.attendance,

@@ -130,7 +130,7 @@ function inferFyGroupFromPrn(prn: string): 1 | 2 {
  *   "CE" → 4 → "ALL" → [CE Sem 4 offerings]
  *   ... same for ENTC, IT, AIDS, ECE
  */
-async function buildOfferingMap() {
+async function buildOfferingMap(batch: "fe" | "se") {
   const offerings = await prisma.courseOffering.findMany({
     where: { semester: { in: [1, 2, 3, 4] } },
     include: { course: { include: { department: true } } }
@@ -140,6 +140,8 @@ async function buildOfferingMap() {
   const map: OfferingMap = {};
 
   for (const off of offerings) {
+    // Second-year students took semesters 1 and 2 last year
+    if (off.academicYear !== (batch === "se" && off.semester <= 2 ? "2024-25" : "2025-26")) continue;
     const deptCode = off.course.department.code;
     const sem = off.semester;
     const divTarget = off.divisionTarget || "ALL";
@@ -197,7 +199,7 @@ async function main() {
 
   // ── Build offering map ─────────────────────────────────────────────────────
 
-  const offeringMap = await buildOfferingMap();
+  const offeringMap = await buildOfferingMap(batch);
 
   console.log("📊 Offering map summary:");
   for (const [dept, semMap] of Object.entries(offeringMap)) {
@@ -430,6 +432,9 @@ async function main() {
     }
     console.log(`\n   ✅ ExternalAssessment: ${extBatch.length} records\n`);
   }
+
+  // The dashboards read these saved results
+  await prisma.$executeRaw`SELECT refresh_semester_records(ARRAY(SELECT id FROM "StudentProfile"))`;
 
   // ── Final summary ──────────────────────────────────────────────────────────
 

@@ -26,6 +26,7 @@ async function prepare() {
   await q(
     `update "StudentProfile" set "mentorId"=(select f.id from "FacultyProfile" f join "User" u on u.id=f."userId" join "Department" d on d.id=u."departmentId" where d.code='CE' and f."adminRole"='NONE' order by u.email limit 1) where "coreBranchCode"='CE' and "mentorId" is null`,
   );
+  await q(`select refresh_semester_records(array(select id from "StudentProfile"))`);
 }
 
 const call = async (m, p, t, b) => {
@@ -385,7 +386,31 @@ async function requireSameDatabase() {
   ok("unknown type", (await call("POST", "/admin/reports/generate", T.a, { type: "constructor" })).s === 400);
   ok("list", (await call("GET", "/admin/reports", T.a)).d.length === 3);
   ok("faculty cannot", (await call("GET", "/admin/reports", T.m)).s === 403);
-  // 9 deletes with the new records
+  // 9 saved semester records, pages of users and the rules inside the database
+  const outdated = async () => {
+    const all = () => q(`select "studentId","academicYear",semester,"isCurrent",attendance,marks from "SemesterRecord" order by 1,2,3`);
+    const saved = JSON.stringify(await all());
+    await q(`select refresh_semester_records(array(select id from "StudentProfile"))`);
+    return saved !== JSON.stringify(await all());
+  };
+  ok("records were kept up to date by every save", !(await outdated()));
+  const taught = (await call("GET", "/faculty/me/dashboard", T.t)).d.students;
+  const sample = [...taught.filter((s) => s.status !== "safe").slice(0, 15), ...taught.slice(0, 15)];
+  const profiles = await Promise.all(sample.map((s) => call("GET", "/faculty/students/" + s.id, T.t)));
+  ok(
+    "saved figures equal the risk rule",
+    sample.length > 15 &&
+      sample.every((s, i) => ["attendance", "internalMarks", "status"].every((k) => s[k] === profiles[i].d[k])),
+    sample.length,
+  );
+  const pages = await Promise.all([1, 2].map((p) => call("GET", "/admin/users?page=" + p, T.a)));
+  ok("users come in pages", pages.every((p) => p.d.length === 50 && p.j.total > 100), pages[0].j.total);
+  ok("pages do not overlap", new Set(pages.flatMap((p) => p.d.map((u) => u.id))).size === 100);
+  ok("bad page", (await call("GET", "/admin/users?page=0", T.a)).s === 400);
+  const refused = (sql) => q(sql).then(() => false, (e) => e.code === "23514");
+  ok("database refuses 60 of 50 marks", await refused(`update "CIEAssessment" set "marksObtained"=60`));
+  ok("database refuses negative marks", await refused(`update "CourseEnrollment" set "cieMarks"=-1`));
+  // 10 deletes with the new records
   ok("delete student with all records", (r = await call("DELETE", "/admin/users/" + s1.userId, T.a)).s === 200, r);
   ok(
     "nothing left",

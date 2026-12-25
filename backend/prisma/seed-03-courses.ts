@@ -307,16 +307,20 @@ async function main() {
 
     const divTarget = c.group === "G1" ? "FE-1,FE-2,FE-3,FE-4,FE-5,FE-6,FE-7" : "FE-8,FE-9,FE-10,FE-11,FE-12,FE-13";
 
-    await prisma.courseOffering.create({
-      data: {
-        courseId: course.id,
-        facultyId: pick(fyFaculty).id,
-        semester: c.semester,
-        divisionTarget: divTarget,
-        lecturesConducted: 40
-      }
-    });
-    totalOfferings++;
+    // One class per academic year: this year's first-year students, and last year's (now in second year)
+    for (const academicYear of ["2025-26", "2024-25"]) {
+      await prisma.courseOffering.create({
+        data: {
+          courseId: course.id,
+          facultyId: pick(fyFaculty).id,
+          academicYear,
+          semester: c.semester,
+          divisionTarget: divTarget,
+          lecturesConducted: 40
+        }
+      });
+      totalOfferings++;
+    }
   }
   console.log(`   ✅ FY: ${uniqueFyCourses.size} courses, ${totalOfferings} offerings (Group 1 & 2)\n`);
 
@@ -370,6 +374,7 @@ async function main() {
           data: {
             courseId: created.id,
             facultyId: pick(deptFaculty).id,
+            academicYear: "2025-26",
             semester: sem,
             divisionTarget: "ALL",
             lecturesConducted: 40
