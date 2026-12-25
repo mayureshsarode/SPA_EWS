@@ -1,6 +1,6 @@
 import prisma from "../config/prisma";
 import { attendancePercent, CIE_TESTS, cieScore, riskStatus, summarizeStudent } from "../lib/risk";
-import { currentOfferings } from "./access.service";
+import { ACTIVE_STUDENT, currentOfferings } from "./access.service";
 import { getThresholds } from "./config.service";
 import { getPrediction } from "./ml.service";
 import { CURRENT_RECORD, currentSummary } from "./semester-record.service";
@@ -31,6 +31,7 @@ export async function getFacultyDashboard(userId: string) {
             include: {
               course: true,
               enrollments: {
+                where: { student: ACTIVE_STUDENT },
                 select: {
                   studentId: true, lecturesAttended: true, dutyLeavesGranted: true, exemptedLectures: true,
                   cieMarks: true, cieAssessments: CIE_TESTS,
@@ -39,7 +40,7 @@ export async function getFacultyDashboard(userId: string) {
             },
           },
           classCoordinatorFor: true,
-          mentoredStudents: { select: STUDENT_ROW },
+          mentoredStudents: { where: ACTIVE_STUDENT, select: STUDENT_ROW },
         },
       },
     },
@@ -93,7 +94,7 @@ export async function getFacultyDashboard(userId: string) {
     profile.classCoordinatorFor.length === 0 ? [] : prisma.studentProfile.findMany({
       where: {
         OR: profile.classCoordinatorFor.map((c) => ({
-          user: { department: { code: c.departmentCode } },
+          user: { department: { code: c.departmentCode }, deactivatedAt: null },
           currentSemester: c.semester,
           division: c.division,
         })),
@@ -269,7 +270,7 @@ export async function getClassCoordinatorStats(userId: string) {
       student: {
         division: role.division,
         currentSemester: role.semester,
-        user: { department: { code: role.departmentCode } },
+        user: { department: { code: role.departmentCode }, deactivatedAt: null },
       },
     };
     const offerings = await prisma.courseOffering.findMany({

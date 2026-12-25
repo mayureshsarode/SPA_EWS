@@ -8,6 +8,9 @@ import {
   createUser,
   updateUser,
   deleteUser,
+  setUserActive,
+  exportOldAuditLog,
+  cleanAuditLog,
   getLeadershipData,
   getAuditLog,
   saveThresholds,
@@ -111,8 +114,20 @@ export async function auditLog(req: Request, res: Response) {
     action: action as string,
     limit: limit ? parseInt(limit as string) : undefined,
     offset: offset ? parseInt(offset as string) : undefined,
-  });
+  }, req.user!.userId);
   res.json({ success: true, data });
+}
+
+export async function userStatusHandler(req: Request, res: Response) {
+  res.json({ success: true, ...(await setUserActive(req.params.id as string, req.body.active, req.user!.userId)) });
+}
+
+export async function exportAuditLogHandler(req: Request, res: Response) {
+  res.json({ success: true, data: await exportOldAuditLog(req.query.before, req.user!.userId) });
+}
+
+export async function cleanAuditLogHandler(req: Request, res: Response) {
+  res.json({ success: true, ...(await cleanAuditLog(req.body, req.user!.userId)) });
 }
 
 export async function thresholds(req: Request, res: Response) {
@@ -179,7 +194,7 @@ export async function runBatchMLHandler(_req: Request, res: Response) {
 export async function getDivisionsHandler(req: Request, res: Response) {
   const dept = req.params.dept as string;
   const semester = req.query.semester ? parseInt(req.query.semester as string) : undefined;
-  const data = await getDivisions(dept, semester);
+  const data = await getDivisions(dept, semester, req.user!.userId);
   res.json({ success: true, data });
 }
 
@@ -193,13 +208,13 @@ export async function getBatchesHandler(req: Request, res: Response) {
   const dept = req.params.dept as string;
   const semester = req.query.semester ? parseInt(req.query.semester as string) : undefined;
   const division = req.query.division ? (req.query.division as string) : undefined;
-  const data = await getBatches(dept, semester, division);
+  const data = await getBatches(dept, semester, division, req.user!.userId);
   res.json({ success: true, data });
 }
 
 export async function autoCreateBatchesHandler(req: Request, res: Response) {
   const { departmentCode, semester, division, batchSize } = req.body;
-  const data = await autoCreateBatches(departmentCode, semester, division, batchSize || 20, req.user!.userId);
+  const data = await autoCreateBatches(departmentCode, semester, division, batchSize ?? 20, req.user!.userId);
   res.status(201).json({ success: true, data });
 }
 

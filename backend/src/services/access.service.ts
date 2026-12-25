@@ -3,6 +3,9 @@ import { NextFunction, Request, Response } from "express";
 import prisma from "../config/prisma";
 import { httpError } from "../lib/http-error";
 
+/** Selects students whose account is not deactivated. */
+export const ACTIVE_STUDENT = { user: { deactivatedAt: null } } as const;
+
 /** Returns null for institution-wide admins, otherwise the only department they may manage. */
 export async function getDepartmentScope(requestingUserId: string): Promise<string | null> {
   const user = await prisma.user.findUnique({

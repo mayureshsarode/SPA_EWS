@@ -3,6 +3,7 @@ import { LectureStatus } from "@prisma/client";
 import { dateText, parseDate, today } from "../lib/dates";
 import { httpError } from "../lib/http-error";
 import { attendancePercent } from "../lib/risk";
+import { ACTIVE_STUDENT } from "./access.service";
 import { getThresholds } from "./config.service";
 import { NewNotification, notify } from "./notification.service";
 import { refreshStudents } from "./semester-record.service";
@@ -25,6 +26,7 @@ export async function getStudentsForAttendance(offeringId: string, facultyUserId
     include: {
       course: true,
       enrollments: {
+        where: { student: ACTIVE_STUDENT },
         include: {
           student: {
             include: {
@@ -130,7 +132,7 @@ export async function markAttendance(
     }
 
     const enrolled = await tx.courseEnrollment.findMany({
-      where: { offeringId },
+      where: { offeringId, student: ACTIVE_STUDENT },
       select: { id: true, studentId: true, student: { select: { leaveRequests: { where: approvedLeaves(date), select: { leaveType: true } } } } },
     });
     const result = new Map<string, LectureStatus>();
@@ -211,9 +213,163 @@ async function warnLowAttendance(offeringId: string, statuses: Map<string, Lectu
   await notify(items);
 }
 
+const EDIT_DAYS = 7;
+
+/** The course's teacher may correct a lecture for a week, and the HOD of the course's department at any time. */
+async function correctionRights(offeringId: string, userId: string) {
+  const [offering, user] = await Promise.all([
+    prisma.courseOffering.findUnique({
+      where: { id: offeringId },
+      select: { faculty: { select: { userId: true } }, course: { select: { name: true, departmentId: true } } },
+    }),
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { departmentId: true, facultyProfile: { select: { adminRole: true } } },
+    }),
+  ]);
+  if (!offering) throw httpError(404, "Course offering not found");
+  const isHod = (user.facultyProfile?.adminRole ?? "NONE") !== "NONE" && user.departmentId === offering.course.departmentId;
+  if (offering.faculty.userId !== userId && !isHod) throw httpError(403, "You are not assigned to this course");
+  const mayEdit = (savedAt: Date) => isHod || Date.now() - savedAt.getTime() < EDIT_DAYS * 24 * 60 * 60 * 1000;
+  return { course: offering.course.name, mayEdit };
+}
+
+/** The classes whose lectures an HOD may correct. */
+export async function getDepartmentClasses(userId: string) {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { departmentId: true, facultyProfile: { select: { adminRole: true } } },
+  });
+  if ((user.facultyProfile?.adminRole ?? "NONE") === "NONE") return [];
+  const offerings = await prisma.courseOffering.findMany({
+    where: { course: { departmentId: user.departmentId }, faculty: { userId: { not: userId } }, lectures: { some: {} } },
+    include: { course: true, faculty: { select: { user: { select: { name: true } } } } },
+    orderBy: [{ academicYear: "desc" }, { semester: "asc" }, { course: { name: "asc" } }],
+  });
+  return offerings.map((o) => ({
+    id: o.id,
+    courseCode: o.course.courseCode,
+    courseName: o.course.name,
+    semester: o.semester,
+    division: o.divisionTarget,
+    faculty: o.faculty.user.name,
+  }));
+}
+
+/** One saved lecture with every student's status, for correcting a mistake. */
+export async function getLecture(offeringId: string, lectureId: string, userId: string) {
+  const { mayEdit } = await correctionRights(offeringId, userId);
+  const lecture = await prisma.lecture.findFirst({
+    where: { id: lectureId, offeringId },
+    include: {
+      records: {
+        include: { enrollment: { select: { student: { select: { user: { select: { name: true } } } } } } },
+        orderBy: { enrollment: { student: { user: { name: "asc" } } } },
+      },
+    },
+  });
+  if (!lecture) throw httpError(404, "Lecture not found");
+  return {
+    id: lecture.id,
+    date: dateText(lecture.date),
+    editable: mayEdit(lecture.createdAt),
+    students: lecture.records.map((r) => ({ enrollmentId: r.enrollmentId, name: r.enrollment.student.user.name, status: r.status })),
+  };
+}
+
+// Which running total each status is counted in
+const COUNTER = { PRESENT: "lecturesAttended", DL: "dutyLeavesGranted", EXEMPT: "exemptedLectures", ABSENT: null } as const;
+
+/** Changes the status of some students in a saved lecture. The totals, results and history follow. */
+export async function correctLecture(offeringId: string, lectureId: string, entries: AttendanceEntry[], userId: string) {
+  if (!Array.isArray(entries) || entries.length === 0) throw httpError(400, "entries must be a non-empty array");
+  if (entries.some((e) => !e?.enrollmentId || !ATTENDANCE_STATUSES.includes(e.status))) {
+    throw httpError(400, "Each entry needs an enrollmentId and a status of PRESENT, ABSENT or DL");
+  }
+  const wanted = new Map(entries.map((e) => [e.enrollmentId, e.status]));
+  if (wanted.size !== entries.length) throw httpError(400, "Duplicate enrollmentId in entries");
+  const { course, mayEdit } = await correctionRights(offeringId, userId);
+
+  const changes = await prisma.$transaction(async (tx) => {
+    // The same lock as saving a lecture and approving leave, so the three never mix
+    await tx.$queryRaw`SELECT id FROM "CourseOffering" WHERE id = ${offeringId} FOR UPDATE`;
+    const lecture = await tx.lecture.findFirst({ where: { id: lectureId, offeringId } });
+    if (!lecture) throw httpError(404, "Lecture not found");
+    if (!mayEdit(lecture.createdAt)) {
+      throw httpError(403, `A lecture can be corrected for ${EDIT_DAYS} days. Ask your HOD to change this one.`);
+    }
+    const records = await tx.lectureAttendance.findMany({
+      where: { lectureId, enrollmentId: { in: [...wanted.keys()] } },
+      include: {
+        enrollment: {
+          select: {
+            studentId: true,
+            student: {
+              select: {
+                userId: true,
+                user: { select: { name: true } },
+                leaveRequests: { where: approvedLeaves(lecture.date), select: { leaveType: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (records.length !== wanted.size) throw httpError(400, "Some entries do not belong to this lecture");
+
+    const changed = records.flatMap((r) => {
+      const { student, studentId } = r.enrollment;
+      const status = wanted.get(r.enrollmentId)!;
+      const leave = student.leaveRequests[0];
+      // An absence during approved leave is excused, as when the lecture is first saved
+      const to: LectureStatus = status === "ABSENT" && leave ? leaveStatus(leave.leaveType) : status;
+      return to === r.status ? [] : [{ id: r.enrollmentId, studentId, userId: student.userId, name: student.user.name, from: r.status, to }];
+    });
+    if (changed.length === 0) return { date: lecture.date, changed };
+
+    for (const status of ["PRESENT", "ABSENT", "DL", "EXEMPT"] as const) {
+      const now = changed.filter((c) => c.to === status).map((c) => c.id);
+      const before = changed.filter((c) => c.from === status).map((c) => c.id);
+      if (now.length > 0) {
+        await tx.lectureAttendance.updateMany({ where: { lectureId, enrollmentId: { in: now } }, data: { status } });
+      }
+      const counter = COUNTER[status];
+      if (!counter) continue;
+      if (now.length > 0) await tx.courseEnrollment.updateMany({ where: { id: { in: now } }, data: { [counter]: { increment: 1 } } });
+      if (before.length > 0) await tx.courseEnrollment.updateMany({ where: { id: { in: before } }, data: { [counter]: { decrement: 1 } } });
+    }
+    await refreshStudents(tx, changed.map((c) => c.studentId));
+    await tx.auditLog.create({
+      data: {
+        action: "LECTURE_CORRECTED",
+        entityType: "Lecture",
+        entityId: lectureId,
+        userId,
+        details: JSON.stringify({
+          course,
+          date: dateText(lecture.date),
+          changes: changed.map((c) => ({ student: c.name, from: c.from, to: c.to })),
+        }),
+      },
+    });
+    return { date: lecture.date, changed };
+  }, { maxWait: 10000, timeout: 20000 });
+
+  const words = { PRESENT: "present", ABSENT: "absent", DL: "on duty leave", EXEMPT: "exempted" };
+  await notify(changes.changed.map((c) => ({
+    userId: c.userId,
+    type: "info" as const,
+    topic: "attendance" as const,
+    title: "Attendance corrected",
+    message: `${course}, ${dateText(changes.date)}: you are now marked ${words[c.to]} (before: ${words[c.from]})`,
+    link: "/student/subjects",
+  })));
+  return { message: `${changes.changed.length} student(s) corrected`, count: changes.changed.length };
+}
+
 /** Lectures saved for a course, newest first. Lectures from before dates were recorded are not listed. */
 export async function getLectureHistory(offeringId: string, facultyUserId: string) {
-  await assertTeachesOffering(offeringId, facultyUserId);
+  const { mayEdit } = await correctionRights(offeringId, facultyUserId);
   const [lectures, counts] = await Promise.all([
     prisma.lecture.findMany({ where: { offeringId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }),
     prisma.lectureAttendance.groupBy({ by: ["lectureId", "status"], where: { lecture: { offeringId } }, _count: { _all: true } }),
@@ -223,6 +379,7 @@ export async function getLectureHistory(offeringId: string, facultyUserId: strin
   return lectures.map((l) => ({
     id: l.id,
     date: dateText(l.date),
+    editable: mayEdit(l.createdAt),
     present: count(l.id, "PRESENT"),
     absent: count(l.id, "ABSENT"),
     excused: count(l.id, "DL") + count(l.id, "EXEMPT"),

@@ -16,7 +16,7 @@ const TITLES: Record<string, string> = {
 async function studentSummaries(scope: string | null) {
   const [students, thresholds] = await Promise.all([
     prisma.studentProfile.findMany({
-      where: { courseEnrollments: { some: {} }, user: scope ? { departmentId: scope } : {} },
+      where: { courseEnrollments: { some: {} }, user: { deactivatedAt: null, ...(scope && { departmentId: scope }) } },
       include: {
         user: { select: { name: true, department: { select: { name: true, code: true } } } },
         mentor: { include: { user: { select: { name: true } } } },

@@ -71,8 +71,9 @@ model User {
   // Settings & Preferences
   notificationPrefs Json? // e.g. { "attendance": true, "marks": false }
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deactivatedAt DateTime? // set = cannot sign in and is left out of lists; all records stay
 
   @@index([departmentId, role])
 }
@@ -488,6 +489,15 @@ model SystemConfig {
   updatedAt DateTime @updatedAt
 }
 
+// ─── Login Protection ────────────────────────────────────────
+
+// Wrong passwords per account. Stored here so that a restart does not give new guesses.
+model LoginFailure {
+  key   String   @id // a hash of the email, never the text that was typed
+  count Int
+  until DateTime @db.Timestamptz(3) // the count starts again after this moment
+}
+
 // ─── Audit Log ───────────────────────────────────────────────
 
 model AuditLog {
@@ -495,8 +505,8 @@ model AuditLog {
   action     String // "USER_CREATED", "ATTENDANCE_MARKED", etc.
   entityType String // "User", "CourseEnrollment", "LeaveRequest", etc.
   entityId   String // ID of the affected entity
-  userId     String // Who performed the action
-  user       User     @relation(fields: [userId], references: [id])
+  userId     String? // Who performed the action; empty once that account is deleted
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   details    String? // JSON string with extra context
   createdAt  DateTime @default(now())
 

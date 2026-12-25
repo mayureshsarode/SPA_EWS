@@ -13,8 +13,11 @@ import {
   createUserHandler,
   updateUserHandler,
   deleteUserHandler,
+  userStatusHandler,
   leadership,
   auditLog,
+  exportAuditLogHandler,
+  cleanAuditLogHandler,
   thresholds,
   getThresholdsHandler,
   getReportsHandler,
@@ -47,6 +50,8 @@ router.get("/users", asyncHandler(users));
 router.get("/courses", asyncHandler(courses));
 router.get("/leadership", asyncHandler(leadership));
 router.get("/audit-log", asyncHandler(auditLog));
+router.get("/audit-log/export", asyncHandler(exportAuditLogHandler));
+router.post("/audit-log/cleanup", asyncHandler(cleanAuditLogHandler));
 router.get("/thresholds", asyncHandler(getThresholdsHandler));
 
 // Export operations
@@ -56,6 +61,7 @@ router.get("/export/courses", asyncHandler(exportCoursesHandler));
 // User write operations
 router.post("/users", asyncHandler(createUserHandler));
 router.put("/users/:id", asyncHandler(updateUserHandler));
+router.put("/users/:id/status", asyncHandler(userStatusHandler));
 router.delete("/users/:id", asyncHandler(deleteUserHandler));
 
 // Course write operations

@@ -386,7 +386,37 @@ async function requireSameDatabase() {
   ok("unknown type", (await call("POST", "/admin/reports/generate", T.a, { type: "constructor" })).s === 400);
   ok("list", (await call("GET", "/admin/reports", T.a)).d.length === 3);
   ok("faculty cannot", (await call("GET", "/admin/reports", T.m)).s === 403);
-  // 9 saved semester records, pages of users and the rules inside the database
+  // 9 correcting a saved lecture
+  const last = (await call("GET", A + "/history", T.t)).d[0];
+  ok("history says it can be corrected", last.editable === true, last);
+  const LP = `${A}/lectures/${last.id}`;
+  r = await call("GET", LP, T.t);
+  const e2 = r.d.students.find((x) => x.enrollmentId !== e1.enrollmentId && x.status === "PRESENT");
+  ok("lecture opens with every student", r.d.students.length === en.length && r.d.editable, r.d.students.length);
+  const row = async (id) => (await q(`select "lecturesAttended" a,"dutyLeavesGranted" d from "CourseEnrollment" where id=$1`, [id]))[0];
+  const fix = (t, status, id = e2.enrollmentId) => call("PUT", LP, t, { entries: [{ enrollmentId: id, status }] });
+  const c0 = await row(e2.enrollmentId);
+  ok("present to absent", (r = await fix(T.t, "ABSENT")).s === 200 && r.j.count === 1, r);
+  ok("total goes down", (await row(e2.enrollmentId)).a === c0.a - 1);
+  ok("same status changes nothing", (await fix(T.t, "ABSENT")).j.count === 0 && (await row(e2.enrollmentId)).a === c0.a - 1);
+  const both = await Promise.all([fix(T.t, "DL"), fix(T.t, "DL")]);
+  ok("double click counts once", both.reduce((a, x) => a + x.j.count, 0) === 1 && (await row(e2.enrollmentId)).d === c0.d + 1);
+  ok("other teacher cannot correct", (await fix(T.x, "PRESENT")).s === 403);
+  ok("other department's HOD cannot", (await fix(T.eh, "PRESENT")).s === 403);
+  ok("student of another class refused", (await fix(T.t, "PRESENT", "nope")).s === 400);
+  await q(`update "Lecture" set "createdAt"=now()-interval '8 days' where id=$1`, [last.id]);
+  ok("teacher cannot correct after a week", (await fix(T.t, "PRESENT")).s === 403);
+  ok("HOD sees the class", (await call("GET", "/attendance/department", T.h)).d.some((x) => x.id === off.id));
+  ok("HOD can correct after a week", (r = await fix(T.h, "PRESENT")).s === 200 && r.j.count === 1, r);
+  const c1 = await row(e2.enrollmentId);
+  ok("totals are back", c1.a === c0.a && c1.d === c0.d, [c0, c1]);
+  r = (await call("GET", "/admin/audit-log?action=LECTURE_CORRECTED", T.a)).d;
+  ok(
+    "history shows from and to",
+    r.total === 3 && r.logs[0].details.changes[0].from === "DL" && r.logs[0].details.changes[0].to === "PRESENT",
+    r.logs[0],
+  );
+  // 10 saved semester records, pages of users and the rules inside the database
   const outdated = async () => {
     const all = () => q(`select "studentId","academicYear",semester,"isCurrent",attendance,marks from "SemesterRecord" order by 1,2,3`);
     const saved = JSON.stringify(await all());
@@ -410,7 +440,74 @@ async function requireSameDatabase() {
   const refused = (sql) => q(sql).then(() => false, (e) => e.code === "23514");
   ok("database refuses 60 of 50 marks", await refused(`update "CIEAssessment" set "marksObtained"=60`));
   ok("database refuses negative marks", await refused(`update "CourseEnrollment" set "cieMarks"=-1`));
-  // 10 deletes with the new records
+  // 11 department limits, batches, deactivated accounts and history
+  const dep = Object.fromEntries((await q(`select code,id from "Department"`)).map((d) => [d.code, d.id]));
+  const addUser = async (email, role, code) =>
+    (await call("POST", "/admin/users", T.a, { name: "Test " + email, email, password: PW, role, departmentId: dep[code] })).d.id;
+  const daId = await addUser("ce.admin@x.y", "ADMIN", "CE");
+  const D = (await login("ce.admin@x.y", "admin")).j.token;
+  const itStudent = (await q(`select "userId" u from "StudentProfile" where "coreBranchCode"='IT' and "currentSemester"=4 limit 1`))[0];
+  for (const [name, m, p, b] of [
+    ["batches", "GET", "/admin/batches/IT"],
+    ["divisions", "GET", "/admin/divisions/IT"],
+    ["edit divisions", "PUT", `/admin/departments/${dep.IT}/divisions`, { divisions: ["SE-9"] }],
+    ["auto-create", "POST", "/admin/batches/auto-create", { departmentCode: "IT", semester: 4, division: "SE-9" }],
+    ["coordinator", "PUT", "/admin/assignments/cc", { facultyUserId: X.id, departmentId: dep.IT, semester: 4, division: "SE-9" }],
+    ["rename department", "PUT", `/admin/departments/${dep.IT}`, { name: "x" }],
+    ["create department", "POST", "/admin/departments", { name: "x", code: "XX" }],
+    ["limits", "PUT", "/admin/thresholds", { marks_threshold: 50 }],
+    ["limits by the other route", "PUT", "/config", { marks_threshold: "50" }],
+    ["delete user", "DELETE", "/admin/users/" + ST[1].userId],
+    ["clean history", "POST", "/admin/audit-log/cleanup", { before: "2020-01-01", count: 0 }],
+    ...(itStudent ? [["mentor", "PUT", "/admin/assignments/mentor", { studentUserId: itStudent.u, mentorUserId: X.id }]] : []),
+  ])
+    ok("department admin refused: " + name, (r = await call(m, p, D, b)).s === 403, r);
+  const BC = { departmentCode: "CE", semester: 4, division: s1.division };
+  r = await call("POST", "/admin/batches/auto-create", D, { ...BC, batchSize: 15 });
+  ok("batches created", r.s === 201 && r.d.batchCount >= 2, r.d || r.j);
+  const list = async () => (await call("GET", `/admin/batches/CE?semester=4&division=${s1.division}`, D)).d;
+  let bt = await list();
+  ok("everyone in one batch", bt.withoutBatch.length === 0 && bt.batches.every((b) => b.studentCount > 0), bt.withoutBatch.length);
+  r = await call("PUT", "/admin/batches/assign-mentor", D, { batchId: bt.batches[0].id, mentorUserId: X.id });
+  ok("batch mentor reaches the students", r.s === 200 && r.d.studentsUpdated === bt.batches[0].studentCount, r.d || r.j);
+  const moved = bt.batches[1].students[0];
+  r = await call("PUT", "/admin/batches/assign-student", D, { batchId: bt.batches[0].id, studentUserId: moved.id });
+  ok("student moved", r.s === 200 && (await list()).batches[0].students.some((x) => x.id === moved.id), r.d || r.j);
+  await call("POST", "/admin/batches/auto-create", D, { ...BC, batchSize: 100 });
+  bt = await list();
+  ok("larger batches leave no empty ones", bt.batches.length === 1 && bt.withoutBatch.length === 0, bt.batches.length);
+  ok("bad batch size", (await call("POST", "/admin/batches/auto-create", D, { ...BC, batchSize: 0 })).s === 400);
+
+  const count = async () => (await call("GET", "/admin/dashboard", T.a)).d;
+  const d0 = await count();
+  const off2 = (active) => call("PUT", `/admin/users/${ST[1].userId}/status`, D, { active });
+  ok("signed in before", (await call("GET", "/auth/me", T.s2)).s === 200);
+  ok("deactivated", (r = await off2(false)).s === 200, r);
+  ok("signed out at once", (await call("GET", "/auth/me", T.s2)).s === 401);
+  r = await login(ST[1].email, "student");
+  ok("cannot sign in", r.s === 403 && /deactivated/.test(r.j.message), r);
+  const d1 = await count();
+  const sum = (d) => Object.values(d.riskDistribution).reduce((a, b) => a + b, 0);
+  ok("left out of the numbers", d1.totalStudents === d0.totalStudents - 1 && sum(d1) === sum(d0) - 1, d1);
+  ok("not in the attendance list", !(await call("GET", A + "/students", T.t)).d.students.some((x) => x.studentId === ST[1].userId));
+  ok("records kept", (await q(`select count(*)::int c from "CourseEnrollment" where "studentId"=$1`, [ST[1].id]))[0].c > 0);
+  ok("reactivated", (await off2(true)).s === 200 && (await login(ST[1].email, "student")).s === 200);
+  ok("not yourself", (await call("PUT", `/admin/users/${daId}/status`, D, { active: false })).s === 400);
+  ok("wrong passwords are stored as a hash", (await q(`select key from "LoginFailure"`)).every((x) => /^[0-9a-f]{64}$/.test(x.key)));
+
+  ok("history of a deleted admin stays", (await call("DELETE", "/admin/users/" + daId, T.a)).s === 200);
+  r = (await call("GET", "/admin/audit-log?action=BATCHES_AUTO_CREATED", T.a)).d;
+  ok("shown without the account", r.total === 2 && r.logs.every((l) => l.user === null), r);
+  ok("deleted account is signed out", (await call("GET", "/auth/me", D)).s === 401);
+  const age = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+  await q(`update "AuditLog" set "createdAt"=now()-interval '3 years' where action='BATCHES_AUTO_CREATED'`);
+  ok("recent history is protected", (await call("GET", "/admin/audit-log/export?before=" + age(30), T.a)).s === 400);
+  r = await call("GET", "/admin/audit-log/export?before=" + age(730), T.a);
+  ok("copy of old history", r.d.count === 2 && r.d.csv.split("\n").length === 3 && r.d.csv.includes("Deleted user"), r.d);
+  const clean = (n) => call("POST", "/admin/audit-log/cleanup", T.a, { before: age(730), count: n });
+  ok("wrong count deletes nothing", (await clean(1)).s === 409 && (await clean(2)).s === 200);
+  ok("cleanup is recorded", (await call("GET", "/admin/audit-log?action=HISTORY_CLEANED", T.a)).d.total === 1);
+  // 12 deletes with the new records
   ok("delete student with all records", (r = await call("DELETE", "/admin/users/" + s1.userId, T.a)).s === 200, r);
   ok(
     "nothing left",

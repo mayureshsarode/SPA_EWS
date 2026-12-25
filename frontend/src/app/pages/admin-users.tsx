@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Users, Search, Filter, Plus, Edit2, Trash2, Shield, MoreVertical, X, Save, Download } from "lucide-react";
+import { Plus, Edit2, Trash2, Download, UserCheck, UserX } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
+import { useAuth } from "../contexts/auth-context";
 import { api, downloadFile } from "../lib/api";
 
-type Role = "STUDENT" | "FACULTY" | "ADMIN";
+type Role = "STUDENT" | "FACULTY" | "ADMIN" | "SUPER_ADMIN";
 
 interface User {
   id: string;
@@ -13,6 +14,7 @@ interface User {
   role: Role;
   department: string;
   departmentId: string;
+  active: boolean;
   studentProfile?: { prnNumber: string; currentSemester: number; division: string };
   facultyProfile?: { designation: string; adminRole: string };
 }
@@ -20,6 +22,7 @@ interface User {
 interface Dept { id: string; name: string }
 
 export function AdminUsers() {
+  const { user: me } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [departments, setDepartments] = useState<Dept[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,12 +72,20 @@ export function AdminUsers() {
   }
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Delete user ${name}? This action cannot be undone.`)) return;
+    if (!confirm(`Delete ${name} permanently, with their marks, attendance and profile? This cannot be undone.\n\nTo only stop them signing in, press Cancel and use Deactivate.`)) return;
     try {
       await api(`/admin/users/${id}`, { method: "DELETE" });
       fetchUsers();
     } catch (err: any) { alert(err.message); }
   }
+
+  const setActive = async (u: User, active: boolean) => {
+    if (!active && !confirm(`Deactivate ${u.name}? They cannot sign in and leave the lists. All records stay, and you can reactivate them.`)) return;
+    try {
+      await api(`/admin/users/${u.id}/status`, { method: "PUT", body: JSON.stringify({ active }) });
+      fetchUsers();
+    } catch (err: any) { alert(err.message); }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,8 +129,8 @@ export function AdminUsers() {
                </thead>
                <tbody className="divide-y dark:divide-slate-800">
                   {users.map(u => (
-                    <tr key={u.id}>
-                      <td className="p-4"><div className="font-bold dark:text-white">{u.name}</div><div className="text-slate-500 text-xs">{u.email}</div></td>
+                    <tr key={u.id} className={u.active ? "" : "opacity-60"}>
+                      <td className="p-4"><div className="font-bold dark:text-white">{u.name}{!u.active && <span className="ml-2 px-2 py-0.5 rounded-md text-xs bg-slate-200 text-slate-700">Deactivated</span>}</div><div className="text-slate-500 text-xs">{u.email}</div></td>
                       <td className="p-4"><span className={`px-2 py-1 rounded-md text-xs font-bold ${u.role==='STUDENT'?'bg-blue-100 text-blue-700':u.role==='FACULTY'?'bg-indigo-100 text-indigo-700':'bg-rose-100 text-rose-700'}`}>{u.role}</span></td>
                       <td className="p-4 font-medium">{u.department}</td>
                       <td className="p-4 text-xs">
@@ -127,8 +138,9 @@ export function AdminUsers() {
                          u.role==='FACULTY' && u.facultyProfile ? <>{u.facultyProfile.designation}</> : "-"}
                       </td>
                       <td className="p-4 flex gap-2 justify-end">
-                         <button onClick={()=>{setEditingUser(u); setForm({...form, name:u.name, email:u.email, role:u.role, departmentId:u.departmentId}); setShowModal(true)}} className="p-2 text-indigo-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"><Edit2 size={16}/></button>
-                         <button onClick={()=>handleDelete(u.id, u.name)} className="p-2 text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"><Trash2 size={16}/></button>
+                         <button onClick={()=>{setEditingUser(u); setForm({...form, name:u.name, email:u.email, role:u.role, departmentId:u.departmentId}); setShowModal(true)}} aria-label={`Edit ${u.name}`} title="Edit" className="p-2 text-indigo-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"><Edit2 size={16}/></button>
+                         {u.id !== me?.id && <button onClick={()=>setActive(u, !u.active)} aria-label={`${u.active ? "Deactivate" : "Reactivate"} ${u.name}`} title={u.active ? "Deactivate" : "Reactivate"} className="p-2 text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">{u.active ? <UserX size={16}/> : <UserCheck size={16}/>}</button>}
+                         {me?.role === "SUPER_ADMIN" && u.id !== me.id && <button onClick={()=>handleDelete(u.id, u.name)} aria-label={`Delete ${u.name} permanently`} title="Delete permanently" className="p-2 text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"><Trash2 size={16}/></button>}
                       </td>
                     </tr>
                   ))}

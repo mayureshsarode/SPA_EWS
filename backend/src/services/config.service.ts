@@ -1,3 +1,5 @@
+import { httpError } from "../lib/http-error";
+import { getDepartmentScope } from "./access.service";
 import prisma from "../config/prisma";
 import type { Thresholds } from "../lib/risk";
 import { markPredictionsStale } from "./prediction-cache.service";
@@ -43,6 +45,7 @@ export async function setConfigBulk(
   entries: Record<string, string>,
   userId: string
 ) {
+  if ((await getDepartmentScope(userId)) !== null) throw httpError(403, "Only a super admin can change college settings");
   const updates = Object.entries(entries).map(([key, value]) =>
     prisma.systemConfig.upsert({
       where: { key },
