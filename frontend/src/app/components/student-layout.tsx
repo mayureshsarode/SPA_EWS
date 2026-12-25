@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   BarChart3,
@@ -23,7 +23,7 @@ const navItems = [
 ];
 
 export function StudentLayout({ children, activeItem }: { children: ReactNode; activeItem: string }) {
-  const { logout, user } = useAuth();
+  const { logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {

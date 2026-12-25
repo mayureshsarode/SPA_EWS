@@ -5,7 +5,6 @@ import {
   Users,
   Building,
   BookOpen,
-  AlertTriangle,
   FileText,
   BarChart3 as ReportsIcon,
   Activity,
@@ -15,7 +14,7 @@ import {
   Menu,
   X,
   ClipboardList,
-  BarChart,
+  BarChart
 } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 import { GlobalSearch } from "./global-search";

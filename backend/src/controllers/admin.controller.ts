@@ -1,37 +1,20 @@
 import { Request, Response } from "express";
 import { httpError } from "../lib/http-error";
+import { getAdminDashboard, getLeadershipData } from "../services/admin-dashboard.service";
+import { assignClassCoordinator, assignMentor } from "../services/assignment.service";
+import { cleanAuditLog, exportOldAuditLog, getAuditLog } from "../services/audit.service";
+import { assignBatchMentor, assignStudentToBatch, autoCreateBatches, getBatches } from "../services/batch.service";
+import { getThresholds, saveThresholds } from "../services/config.service";
+import { createCourse, deleteCourse, exportCoursesCSV, getCourses, updateCourse } from "../services/course.service";
 import {
-  getAdminDashboard,
-  getDepartments,
-  getUsers,
-  getCourses,
-  createUser,
-  updateUser,
-  deleteUser,
-  setUserActive,
-  exportOldAuditLog,
-  cleanAuditLog,
-  getLeadershipData,
-  getAuditLog,
-  saveThresholds,
-  getThresholds,
-  createCourse,
-  updateCourse,
-  deleteCourse,
   createDepartment,
-  updateDepartment,
   deleteDepartment,
-  assignMentor,
-  assignClassCoordinator,
-  exportUsersCSV,
-  exportCoursesCSV,
+  getDepartments,
   getDivisions,
+  updateDepartment,
   updateDivisions,
-  getBatches,
-  autoCreateBatches,
-  assignBatchMentor,
-  assignStudentToBatch,
-} from "../services/admin.service";
+} from "../services/department.service";
+import { createUser, deleteUser, exportUsersCSV, getUsers, setUserActive, updateUser } from "../services/user.service";
 import { generateReport, getReportFile, getReports } from "../services/report.service";
 
 export async function dashboard(_req: Request, res: Response) {

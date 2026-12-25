@@ -1,7 +1,5 @@
-import { Link } from "react-router";
 import { motion } from "motion/react";
 import {
-  BarChart3,
   TrendingUp,
   TrendingDown,
   AlertTriangle,
@@ -11,11 +9,9 @@ import {
   BookOpen,
   MessageSquare,
   Trophy,
-  Zap,
+  Zap
 } from "lucide-react";
 import {
-  LineChart,
-  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -25,10 +21,9 @@ import {
   Area,
   PieChart,
   Pie,
-  Cell,
+  Cell
 } from "recharts";
 import { AnimatedCounter } from "../components/animated-counter";
-import { useAuth } from "../contexts/auth-context";
 import { StudentLayout } from "../components/student-layout";
 import { api } from "../lib/api";
 import { useState, useEffect } from "react";
@@ -36,7 +31,6 @@ import { useState, useEffect } from "react";
 // Performance data computed from live subjects
 
 export function StudentDashboard() {
-  const { user } = useAuth();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Users, GraduationCap, BookOpen, Loader2, X, ChevronDown, Check, AlertTriangle } from "lucide-react";
+import { Users, GraduationCap, Loader2, X, Check, AlertTriangle } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
 import { api } from "../lib/api";
 
@@ -28,10 +28,6 @@ export function AdminAssignments() {
 
   // Department filter for modals
   const [mentorDeptFilter, setMentorDeptFilter] = useState("");
-  // Batches & divisions from DB
-  const [batches, setBatches] = useState<any[]>([]);
-  const [divisions, setDivisions] = useState<string[]>([]);
-  const [loadingBatches, setLoadingBatches] = useState(false);
 
   const students = users.filter(u => u.role === "STUDENT");
   const faculties = users.filter(u => u.role === "FACULTY");

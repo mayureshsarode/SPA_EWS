@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { AdminLayout } from "../components/admin-layout";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Cell, LineChart, Line, Legend,
+  ResponsiveContainer, LineChart, Line, Legend
 } from "recharts";
 import { Building, GraduationCap, AlertTriangle, TrendingUp, Info } from "lucide-react";
 import { AnimatedCounter } from "../components/animated-counter";

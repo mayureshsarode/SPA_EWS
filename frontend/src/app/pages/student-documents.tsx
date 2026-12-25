@@ -3,16 +3,13 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   Upload,
   FileText,
-  CheckCircle,
-  Clock,
-  AlertCircle,
-  X,
+  CheckCircle, X,
   BarChart3,
   Zap,
   BookOpen,
   Loader2,
   Target,
-  Activity,
+  Activity
 } from "lucide-react";
 import { StudentLayout } from "../components/student-layout";
 import { api } from "../lib/api";

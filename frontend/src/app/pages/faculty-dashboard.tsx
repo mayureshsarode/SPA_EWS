@@ -2,18 +2,11 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { motion } from "motion/react";
 import {
-  LayoutDashboard,
   Users,
-  AlertTriangle,
-  FileText,
-  Filter,
+  AlertTriangle, Filter,
   Eye,
-  TrendingUp,
-  Calendar,
-  ClipboardList,
-  BarChart3,
-  BookOpen,
-  Shield,
+  TrendingUp, BookOpen,
+  Shield
 } from "lucide-react";
 import {
   BarChart,
@@ -27,7 +20,6 @@ import {
 } from "recharts";
 import { FacultyLayout } from "../components/faculty-layout";
 import { AnimatedCounter } from "../components/animated-counter";
-import { useAuth } from "../contexts/auth-context";
 import { api } from "../lib/api";
 
 interface Student {
@@ -58,7 +50,6 @@ interface DashboardData {
 }
 
 export function FacultyDashboard() {
-  const { user } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("all");

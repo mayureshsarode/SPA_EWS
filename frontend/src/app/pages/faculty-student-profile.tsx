@@ -1,9 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
-import { motion } from "motion/react";
 import {
-  ChevronLeft, Loader2, User, Phone, MapPin, Building, Calendar, Bookmark,
-  AlertTriangle, CheckCircle, BrainCircuit, LineChart, FileText, Download, TrendingUp, Info, Activity, Clock, Trophy, Zap
+  ChevronLeft, Loader2, User, Building, Bookmark, BrainCircuit, LineChart, FileText, Info, Activity, Clock, Trophy, Zap
 } from "lucide-react";
 import { FacultyLayout } from "../components/faculty-layout";
 import { FollowUps } from "../components/follow-ups";

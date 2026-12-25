@@ -1,9 +1,7 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router";
 import { api, downloadFile } from "../lib/api";
 import { motion } from "motion/react";
 import {
-  LayoutDashboard,
   Users,
   AlertTriangle,
   FileText,
@@ -13,10 +11,8 @@ import {
   UserPlus,
   Sliders,
   Shield,
-  Activity,
-  BookOpen,
-  Building,
-  BarChart3,
+  Activity, Building,
+  BarChart3
 } from "lucide-react";
 import {
   PieChart,
@@ -29,7 +25,6 @@ import { AnimatedCounter } from "../components/animated-counter";
 import { AdminLayout } from "../components/admin-layout";
 
 export function AdminDashboard() {
-  const navigate = useNavigate();
   const [attendanceThreshold, setAttendanceThreshold] = useState(75);
   const [marksThreshold, setMarksThreshold] = useState(60);
   const [stats, setStats] = useState<any>(null);

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "motion/react";
-import { AlertTriangle, Info, Filter, CheckCircle, TrendingDown, Loader2, Users } from "lucide-react";
+import { AlertTriangle, Info, CheckCircle, TrendingDown, Loader2, Users } from "lucide-react";
 import { FacultyLayout } from "../components/faculty-layout";
 import { api } from "../lib/api";
 import { useNavigate } from "react-router";

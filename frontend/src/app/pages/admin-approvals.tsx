@@ -5,11 +5,9 @@ import {
   CheckCircle,
   X,
   Clock,
-  FileText,
-  Users,
-  ChevronDown,
+  FileText, ChevronDown,
   AlertTriangle,
-  Filter,
+  Filter
 } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
 
@@ -206,7 +204,7 @@ export function AdminApprovals() {
             })}
           </AnimatePresence>
 
-          {filtered.length === 0 && (
+          {!loading && filtered.length === 0 && (
             <div className="text-center py-16">
               <CheckCircle className="w-10 h-10 text-emerald-400 mx-auto mb-3" />
               <p className="font-semibold text-slate-700 dark:text-slate-300">All caught up!</p>

@@ -91,7 +91,6 @@ export function StudentSubjects() {
         <div className="space-y-4">
           {subjects.map((subject: any, i: number) => {
             const avg = subject.cieMarks || 0;
-            const avgPercent = avg;
             const isExpanded = expanded === subject.code;
 
             return (
