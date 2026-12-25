@@ -1,17 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
-  Calendar,
   Check,
   CheckCircle,
-  ChevronDown,
-  Users,
   XCircle,
   Briefcase,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { FacultyLayout } from "../components/faculty-layout";
-import { useEffect } from "react";
+import { LectureEditor } from "../components/lecture-editor";
 
 export function FacultyAttendance() {
   const [courses, setCourses] = useState<any[]>([]);
@@ -23,21 +20,25 @@ export function FacultyAttendance() {
   const [submitting, setSubmitting] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(true);
+  const [departmentClasses, setDepartmentClasses] = useState<any[]>([]); // only for an HOD
+  const [openLecture, setOpenLecture] = useState<string | null>(null);
   const [loadingStudents, setLoadingStudents] = useState(false);
 
   // 1. Fetch faculty courses
   useEffect(() => {
-    api('/faculty/me/dashboard')
-      .then(res => {
+    Promise.all([api('/faculty/me/dashboard'), api('/attendance/department')])
+      .then(([res, others]) => {
         const facCourses = res.data.courses || [];
         setCourses(facCourses);
-        if (facCourses.length > 0) {
-          setSelectedCourseId(facCourses[0].id);
-        }
+        setDepartmentClasses(others.data);
+        setSelectedCourseId((facCourses[0] ?? others.data[0])?.id ?? "");
       })
       .catch(console.error)
       .finally(() => setLoadingCourses(false));
   }, []);
+
+  // Another teacher's class: an HOD can correct saved lectures there, but not add new ones
+  const ownCourse = courses.some((c) => c.id === selectedCourseId);
 
   // 2. Fetch students and saved lectures when the course or date changes
   const loadStudents = async () => {
@@ -45,7 +46,7 @@ export function FacultyAttendance() {
     setLoadingStudents(true);
     try {
       const [students, lectures] = await Promise.all([
-        api(`/attendance/${selectedCourseId}/students?date=${selectedDate}`),
+        ownCourse ? api(`/attendance/${selectedCourseId}/students?date=${selectedDate}`) : { data: { students: [] } },
         api(`/attendance/${selectedCourseId}/history`),
       ]);
       const list = students.data.students || [];
@@ -64,7 +65,7 @@ export function FacultyAttendance() {
     loadStudents();
   }, [selectedCourseId, selectedDate]);
 
-  const currentCourse = courses.find((c) => c.id === selectedCourseId);
+  const currentCourse = [...courses, ...departmentClasses].find((c) => c.id === selectedCourseId);
 
   const setAttendance = (enrollmentId: string, status: "PRESENT" | "ABSENT" | "DL") => {
     setAttendanceMap((prev) => ({ ...prev, [enrollmentId]: status }));
@@ -139,6 +140,13 @@ export function FacultyAttendance() {
                 {courses.map((c: any) => (
                   <option key={c.id} value={c.id}>{c.courseCode} — {c.courseName} (Div {c.division})</option>
                 ))}
+                {departmentClasses.length > 0 && (
+                  <optgroup label="Department classes (corrections only)">
+                    {departmentClasses.map((c: any) => (
+                      <option key={c.id} value={c.id}>{c.courseCode} — {c.courseName} (Div {c.division}), {c.faculty}</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
             <div>
@@ -160,6 +168,7 @@ export function FacultyAttendance() {
           </div>
         </motion.div>
 
+        {ownCourse && <>
         {/* Summary + Bulk Actions */}
         <motion.div
           className="flex flex-wrap items-center gap-3 justify-between"
@@ -299,6 +308,8 @@ export function FacultyAttendance() {
           </button>
         </motion.div>
 
+        </>}
+
         {/* Saved lectures */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Saved Lectures</h2>
@@ -308,7 +319,7 @@ export function FacultyAttendance() {
             <div className="overflow-x-auto max-h-80 overflow-y-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                  <tr><th className="pb-2">Date</th><th className="pb-2 text-right">Present</th><th className="pb-2 text-right">Absent</th><th className="pb-2 text-right">On leave</th></tr>
+                  <tr><th className="pb-2">Date</th><th className="pb-2 text-right">Present</th><th className="pb-2 text-right">Absent</th><th className="pb-2 text-right">On leave</th><th className="pb-2" /></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-900 dark:text-white">
                   {history.map((l) => (
@@ -317,6 +328,9 @@ export function FacultyAttendance() {
                       <td className="py-2 text-right">{l.present}</td>
                       <td className="py-2 text-right">{l.absent}</td>
                       <td className="py-2 text-right">{l.excused}</td>
+                      <td className="py-2 pl-4 text-right">
+                        <button onClick={() => setOpenLecture(l.id)} className="text-indigo-600 dark:text-indigo-400 font-semibold">{l.editable ? "Correct" : "View"}</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -325,6 +339,9 @@ export function FacultyAttendance() {
           )}
         </div>
       </div>
+      {openLecture && (
+        <LectureEditor offeringId={selectedCourseId} lectureId={openLecture} onClose={() => setOpenLecture(null)} onSaved={loadStudents} />
+      )}
     </FacultyLayout>
   );
 }

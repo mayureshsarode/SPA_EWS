@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { attendancePercent, cieScore, riskStatus, suggestOutcome, summarizeStudent } from "../src/lib/risk";
 import { spawnSync } from "node:child_process";
 import { parseDate } from "../src/lib/dates";
-import { assertNotLocked, assertStrongPassword, clearFailures, recordFailure } from "../src/lib/login-guard";
+import { assertStrongPassword } from "../src/lib/login-guard";
 import { redactPersonal } from "../src/lib/redact";
 import { csvCell, csvRow } from "../src/lib/csv";
 import { httpError } from "../src/lib/http-error";
@@ -77,19 +77,6 @@ test("errors map to the right status without leaking internals", () => {
   assert.equal(describeError({ name: "PrismaClientValidationError", message: "secret" }).message, "Invalid request data");
   assert.equal(describeError({ name: "MulterError", code: "LIMIT_FILE_SIZE", message: "File too large" }).statusCode, 413);
   assert.deepEqual(describeError(new Error("secret")), { statusCode: 500, message: "Internal Server Error" });
-});
-
-test("an account locks after five wrong attempts and opens again later", () => {
-  const start = 1_000_000;
-  const attempt = (now: number) => {
-    assertNotLocked("a@b.c", now);
-    recordFailure("a@b.c", now);
-  };
-  for (let i = 0; i < 5; i++) attempt(start);
-  assert.throws(() => attempt(start + 60_000), /Try again in 14 minutes/);
-  assert.doesNotThrow(() => assertNotLocked("other@b.c", start));
-  assert.doesNotThrow(() => attempt(start + 15 * 60_000));
-  clearFailures("a@b.c");
 });
 
 test("passwords need at least eight characters", () => {

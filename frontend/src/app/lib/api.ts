@@ -11,7 +11,17 @@ export async function downloadFile(endpoint: string, filename: string): Promise<
   });
   if (!res.ok) throw new Error("Export failed");
 
-  const url = URL.createObjectURL(await res.blob());
+  saveBlob(await res.blob(), filename);
+}
+
+/** Saves text as a file on this computer. */
+export function saveText(text: string, filename: string) {
+  // The mark at the start makes Excel read names in other scripts correctly
+  saveBlob(new Blob(["\ufeff", text], { type: "text/csv" }), filename);
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

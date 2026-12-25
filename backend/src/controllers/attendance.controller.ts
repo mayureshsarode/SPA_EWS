@@ -1,5 +1,12 @@
 import { Request, Response } from "express";
-import { getLectureHistory, getStudentsForAttendance, markAttendance } from "../services/attendance.service";
+import {
+  correctLecture,
+  getDepartmentClasses,
+  getLecture,
+  getLectureHistory,
+  getStudentsForAttendance,
+  markAttendance,
+} from "../services/attendance.service";
 
 export async function getStudents(req: Request, res: Response) {
   const offeringId = req.params.offeringId as string;
@@ -11,6 +18,21 @@ export async function submitAttendance(req: Request, res: Response) {
   const offeringId = req.params.offeringId as string;
   const { entries, date, anotherLecture } = req.body;
   const result = await markAttendance(offeringId, entries, req.user!.userId, { date, anotherLecture: anotherLecture === true });
+  res.json({ success: true, ...result });
+}
+
+export async function departmentClasses(req: Request, res: Response) {
+  res.json({ success: true, data: await getDepartmentClasses(req.user!.userId) });
+}
+
+export async function lecture(req: Request, res: Response) {
+  const { offeringId, lectureId } = req.params as Record<string, string>;
+  res.json({ success: true, data: await getLecture(offeringId, lectureId, req.user!.userId) });
+}
+
+export async function editLecture(req: Request, res: Response) {
+  const { offeringId, lectureId } = req.params as Record<string, string>;
+  const result = await correctLecture(offeringId, lectureId, req.body.entries, req.user!.userId);
   res.json({ success: true, ...result });
 }
 

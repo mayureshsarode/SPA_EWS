@@ -18,6 +18,7 @@ export async function getStudentMarks(offeringId: string, cieNumber: 1 | 2 | 3, 
     include: {
       course: true,
       enrollments: {
+        where: { student: { user: { deactivatedAt: null } } },
         include: {
           cieAssessments: { where: { cieNumber } },
           student: {

@@ -5,8 +5,9 @@ import { JWT_SECRET } from "../lib/jwt-secret";
 import { CIE_TESTS, summarizeStudent } from "../lib/risk";
 import { randomInt } from "crypto";
 import { httpError } from "../lib/http-error";
-import { assertNotLocked, assertStrongPassword, clearFailures, recordFailure } from "../lib/login-guard";
+import { assertStrongPassword } from "../lib/login-guard";
 import { getThresholds } from "./config.service";
+import { clearAttempts, countAttempt } from "./login-lock.service";
 
 export const SESSION_HOURS = 24;
 
@@ -30,6 +31,10 @@ function signToken(user: TokenUser) {
 const COLLEGE_DOMAIN = "spa-ews.edu.in";
 const UNUSED_HASH = bcrypt.hashSync(randomInt(2 ** 40).toString(), 10);
 
+function assertActive(user: { deactivatedAt: Date | null }) {
+  if (user.deactivatedAt) throw httpError(403, "This account is deactivated. Contact your department admin.");
+}
+
 interface LoginInput {
   email: string; // or the part before the @, or a student's PRN
   password: string;
@@ -51,12 +56,12 @@ export async function loginUser({ email, password, role }: LoginInput) {
     include: { facultyProfile: { select: { adminRole: true } } },
   });
   const key = user?.email ?? input; // one counter per account, whichever name was typed
-  assertNotLocked(key);
-  recordFailure(key); // counted before the slow check, so parallel guesses cannot pass the limit
+  await countAttempt(key);
   // Unknown emails do the same work, so the response time does not reveal which emails exist
   const isValid = await bcrypt.compare(password, user?.passwordHash ?? UNUSED_HASH);
   if (!user || !isValid) throw httpError(401, "Invalid email or password");
-  clearFailures(key);
+  await clearAttempts(key);
+  assertActive(user);
 
   // 2. Validate that the user's actual role matches the selected tab
   const roleMap: Record<string, string[]> = {
@@ -157,13 +162,10 @@ export async function changePasswordUser(userId: string, currentPass: string, ne
   if (!user) throw Object.assign(new Error("User not found"), { statusCode: 404 });
 
   const key = `change:${userId}`;
-  assertNotLocked(key);
+  await countAttempt(key);
   const isValid = await bcrypt.compare(String(currentPass), user.passwordHash);
-  if (!isValid) {
-    recordFailure(key);
-    throw httpError(400, "Incorrect current password");
-  }
-  clearFailures(key);
+  if (!isValid) throw httpError(400, "Incorrect current password");
+  await clearAttempts(key);
 
   const newHash = await bcrypt.hash(newPass, 10);
   await prisma.user.update({
@@ -207,7 +209,7 @@ export async function verifyAdminOtp(email: string, otpInput: string) {
     include: { facultyProfile: { select: { adminRole: true } } },
   });
   if (!user) throw Object.assign(new Error("Invalid request"), { statusCode: 400 });
-  assertNotLocked(user.email);
+  await countAttempt(user.email);
 
   const record = otpStore.get(user.email);
   if (!record) {
@@ -220,12 +222,12 @@ export async function verifyAdminOtp(email: string, otpInput: string) {
   }
 
   if (record.otp !== String(otpInput)) {
-    recordFailure(user.email);
     throw Object.assign(new Error("Invalid OTP"), { statusCode: 400 });
   }
 
   otpStore.delete(user.email);
-  clearFailures(user.email);
+  await clearAttempts(user.email);
+  assertActive(user);
 
   const profile = await getUserById(user.id);
   return { token: signToken(user), profile };

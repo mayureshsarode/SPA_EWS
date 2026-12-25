@@ -17,18 +17,22 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { AdminLayout } from "../components/admin-layout";
+import { HistoryCleanup } from "../components/history-cleanup";
+import { useAuth } from "../contexts/auth-context";
 import { api } from "../lib/api";
-
-type LogType = "attendance" | "marks" | "setting" | "user" | "alert" | "report";
 
 const typeConfig: Record<string, { icon: any; gradient: string; label: string }> = {
   ATTENDANCE_MARKED: { icon: Calendar, gradient: "from-blue-500 to-cyan-500", label: "Attendance" },
+  LECTURE_CORRECTED: { icon: Calendar, gradient: "from-amber-500 to-orange-500", label: "Attendance" },
   MARKS_UPLOADED: { icon: FileText, gradient: "from-violet-500 to-purple-500", label: "Marks" },
   THRESHOLDS_UPDATED: { icon: Settings, gradient: "from-amber-500 to-orange-500", label: "Settings" },
   CONFIG_UPDATED: { icon: Settings, gradient: "from-amber-500 to-orange-500", label: "Settings" },
   USER_CREATED: { icon: UserPlus, gradient: "from-emerald-500 to-teal-500", label: "User" },
   USER_UPDATED: { icon: UserPlus, gradient: "from-emerald-500 to-teal-500", label: "User" },
   USER_DELETED: { icon: UserPlus, gradient: "from-rose-500 to-red-500", label: "User" },
+  USER_DEACTIVATED: { icon: UserPlus, gradient: "from-rose-500 to-red-500", label: "User" },
+  USER_REACTIVATED: { icon: UserPlus, gradient: "from-emerald-500 to-teal-500", label: "User" },
+  HISTORY_CLEANED: { icon: Settings, gradient: "from-rose-500 to-red-500", label: "History" },
   ALERT_GENERATED: { icon: AlertTriangle, gradient: "from-rose-500 to-red-500", label: "Alert" },
   REPORT_EXPORTED: { icon: BarChart3, gradient: "from-indigo-500 to-violet-500", label: "Report" },
   COURSE_CREATED: { icon: FileText, gradient: "from-blue-500 to-indigo-500", label: "Course" },
@@ -49,6 +53,8 @@ export function AdminAuditLog() {
   const [filterType, setFilterType] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(0);
+  const [cleaning, setCleaning] = useState(false);
+  const { user } = useAuth();
 
   const fetchLogs = () => {
     setLoading(true);
@@ -82,12 +88,20 @@ export function AdminAuditLog() {
   return (
     <AdminLayout activeItem="Audit Log">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Audit Log</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {total} total system actions recorded
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Audit Log</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {total} total system actions recorded
+            </p>
+          </div>
+          {user?.role === "SUPER_ADMIN" && (
+            <button onClick={() => setCleaning(true)} className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300">
+              Clean old history
+            </button>
+          )}
         </div>
+        {cleaning && <HistoryCleanup onClose={() => setCleaning(false)} onDone={fetchLogs} />}
 
         <motion.div
           className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6"
@@ -113,10 +127,10 @@ export function AdminAuditLog() {
               <option value="all">All Actions</option>
               <option value="USER_CREATED">User Created</option>
               <option value="USER_UPDATED">User Updated</option>
+              <option value="USER_DEACTIVATED">User Deactivated</option>
               <option value="USER_DELETED">User Deleted</option>
               <option value="COURSE_CREATED">Course Created</option>
-              <option value="ATTENDANCE_MARKED">Attendance Marked</option>
-              <option value="MARKS_UPLOADED">Marks Uploaded</option>
+              <option value="LECTURE_CORRECTED">Lecture Corrected</option>
               <option value="THRESHOLDS_UPDATED">Thresholds Updated</option>
               <option value="MENTOR_ASSIGNED">Mentor Assigned</option>
             </select>
@@ -167,7 +181,7 @@ export function AdminAuditLog() {
                           <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
                             <span className="flex items-center gap-1">
                               <User className="w-3 h-3" />
-                              {log.user?.name || "System"} ({log.user?.role || "SYSTEM"})
+                              {log.user ? `${log.user.name} (${log.user.role})` : "Deleted user"}
                             </span>
                             <span className="flex items-center gap-1">
                               <Clock className="w-3 h-3" />

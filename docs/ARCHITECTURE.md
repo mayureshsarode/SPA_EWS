@@ -93,7 +93,7 @@ Points to remember:
 - `CourseOffering` is one class in one `academicYear`, so students of different years never share a class. Teachers see only the classes running now; earlier ones stay stored.
 - `CourseOffering.divisionTarget` can be one division, a comma-separated list, or `ALL`.
 - Each lecture is saved with its date and every student's status. The counts on `CourseEnrollment` are kept alongside for speed and also include lectures from before this was added.
-- A saved lecture cannot be edited yet.
+- A saved lecture can be corrected by its teacher for 7 days, and by the department's HOD at any time. The totals follow in the same transaction, and the change is recorded in the audit log.
 
 ## API areas
 
@@ -111,6 +111,10 @@ Points to remember:
 
 A student's full profile opens only for their mentor, class coordinator, own teachers, the HOD of their department and admins. The rule is in `backend/src/services/access.service.ts`.
 
-Five wrong passwords lock an account for 15 minutes. The count is kept in the backend's memory, so it resets on restart.
+Five wrong passwords lock an account for 15 minutes. The count is stored in `LoginFailure` under a hash of the email, so it survives a restart.
+
+A deactivated account cannot sign in and disappears from lists, totals and reports, while its records stay. Only a super admin can delete an account permanently, and the audit log then shows its actions under "Deleted user". Open sessions of a deactivated account end within a minute.
+
+Department admins manage only their own department. College-wide settings, new departments, permanent deletion and history cleanup need a super admin. The cleanup deletes entries older than 180 days, and only after a copy with the same number of entries was downloaded.
 
 The main rules are tested by `backend/tests/api.js`, which runs on GitHub for every push.

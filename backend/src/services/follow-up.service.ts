@@ -64,7 +64,7 @@ export async function getFollowUps(studentUserId: string) {
         notes: details.notes ?? "",
         reviewDate: details.followUpDate || null,
         createdAt: l.createdAt,
-        createdBy: l.user.name,
+        createdBy: l.user?.name ?? "Former staff member",
         outcome: null, // an older note: nothing to compare
         outcomeNotes: null,
         reviewedAt: null,

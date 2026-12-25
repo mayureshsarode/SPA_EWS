@@ -34,6 +34,6 @@ export async function getAllSummaries(thresholds: Thresholds) {
     FROM "SemesterRecord" r
     JOIN "StudentProfile" s ON s.id = r."studentId"
     JOIN "User" u ON u.id = s."userId"
-    WHERE r."isCurrent"`;
+    WHERE r."isCurrent" AND u."deactivatedAt" IS NULL`;
   return rows.map((r) => ({ ...r, status: riskStatus(r.attendance, r.marks, thresholds) }));
 }
