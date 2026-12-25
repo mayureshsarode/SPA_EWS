@@ -14,7 +14,8 @@
     "db:seed": "npx tsx prisma/seed.ts",
     "db:rebuild-records": "npx tsx prisma/rebuild-records.ts",
     "db:studio": "npx prisma studio",
-    "test:api": "node tests/api.js"
+    "test:api": "node tests/api.js",
+    "test:accounts": "node scripts/check-accounts.js"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"

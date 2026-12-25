@@ -22,6 +22,7 @@ src/test-api.mjs
 
 # One-off utilities / data scripts
 check-*.js
+!scripts/check-accounts.js
 check-*.ts
 fix-*.js
 fix-*.ts
