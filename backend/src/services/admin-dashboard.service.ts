@@ -1,19 +1,21 @@
 import prisma from "../config/prisma";
-import { ACTIVE_STUDENT } from "./access.service";
+import { ACTIVE_USER, getDepartmentScope } from "./access.service";
 import { getThresholds } from "./config.service";
 import { getAllSummaries } from "./semester-record.service";
 
 /**
- * Returns institution-wide stats for the admin dashboard.
+ * The numbers of the college, or of the department this person looks after.
  */
-export async function getAdminDashboard() {
+export async function getAdminDashboard(userId: string) {
+  const scope = await getDepartmentScope(userId);
+  const user = { ...ACTIVE_USER, ...(scope && { departmentId: scope }) };
   const [userCount, studentCount, facultyCount, deptCount, students] =
     await Promise.all([
-      prisma.user.count({ where: { deactivatedAt: null } }),
-      prisma.studentProfile.count({ where: ACTIVE_STUDENT }),
-      prisma.facultyProfile.count({ where: { user: { deactivatedAt: null } } }),
-      prisma.department.count(),
-      getThresholds().then(getAllSummaries),
+      prisma.user.count({ where: user }),
+      prisma.studentProfile.count({ where: { user } }),
+      prisma.facultyProfile.count({ where: { user } }),
+      prisma.department.count({ where: { active: true, ...(scope && { id: scope }) } }),
+      getThresholds().then((thresholds) => getAllSummaries(thresholds, scope)),
     ]);
 
   // Compute risk distribution
@@ -31,7 +33,7 @@ export async function getAdminDashboard() {
 }
 
 /** Attendance per department in the last eight weeks, from the lectures saved with a date. */
-async function getWeeklyAttendance() {
+async function getWeeklyAttendance(departmentId: string | null) {
   const rows = await prisma.$queryRaw<{ week: string; code: string; percent: number }[]>`
     SELECT to_char(date_trunc('week', l.date), 'YYYY-MM-DD') AS week, d.code,
       (100.0 * count(*) FILTER (WHERE a.status = 'PRESENT') / count(*))::float8 AS percent
@@ -41,7 +43,8 @@ async function getWeeklyAttendance() {
     JOIN "StudentProfile" s ON s.id = e."studentId"
     JOIN "User" u ON u.id = s."userId"
     JOIN "Department" d ON d.id = u."departmentId"
-    WHERE a.status IN ('PRESENT', 'ABSENT') AND l.date >= date_trunc('week', now()) - interval '7 weeks'
+    WHERE d.active AND (${departmentId}::text IS NULL OR d.id = ${departmentId})
+      AND a.status IN ('PRESENT', 'ABSENT') AND l.date >= date_trunc('week', now()) - interval '7 weeks'
     GROUP BY 1, 2 ORDER BY 1`;
   const weeks = new Map<string, Record<string, string | number>>();
   for (const { week, code, percent } of rows) {
@@ -53,15 +56,20 @@ async function getWeeklyAttendance() {
 }
 
 /**
- * Get leadership dashboard data — cross-department analytics.
+ * How the departments are doing. An HOD sees only the own department.
  */
-export async function getLeadershipData() {
+export async function getLeadershipData(userId: string) {
+  const scope = await getDepartmentScope(userId);
   const thresholds = await getThresholds();
   const [departments, students, attendanceByWeek, followUps] = await Promise.all([
-    prisma.department.findMany(),
-    getAllSummaries(thresholds),
-    getWeeklyAttendance(),
-    prisma.followUp.groupBy({ by: ["outcome"], _count: { id: true } }),
+    prisma.department.findMany({ where: { active: true, ...(scope && { id: scope }) }, orderBy: { name: "asc" } }),
+    getAllSummaries(thresholds, scope),
+    getWeeklyAttendance(scope),
+    prisma.followUp.groupBy({
+      by: ["outcome"],
+      where: { student: { user: { department: { active: true }, ...(scope && { departmentId: scope }) } } },
+      _count: { id: true },
+    }),
   ]);
 
   const deptData = departments.map((dept) => {

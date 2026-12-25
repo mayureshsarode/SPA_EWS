@@ -29,12 +29,14 @@ export function requireText(value: unknown, field: string) {
   if (typeof value !== "string" || !value.trim()) throw httpError(400, `${field} is required`);
 }
 
-export async function activeFaculty(userId: string) {
+/** Finds a teacher who can be given a duty. Mentors, coordinators and HODs come from the department itself. */
+export async function teacherOf(departmentId: string, userId: string) {
   const profile = await prisma.facultyProfile.findUnique({
     where: { userId },
-    include: { user: { select: { deactivatedAt: true, name: true } } },
+    include: { user: { select: { deactivatedAt: true, name: true, departmentId: true } } },
   });
   if (!profile) throw httpError(404, "Faculty not found");
   if (profile.user.deactivatedAt) throw httpError(400, `${profile.user.name} is deactivated`);
+  if (profile.user.departmentId !== departmentId) throw httpError(400, `${profile.user.name} is in another department`);
   return profile;
 }

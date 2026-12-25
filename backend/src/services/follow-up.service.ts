@@ -3,7 +3,7 @@ import prisma from "../config/prisma";
 import { dateText, parseDate } from "../lib/dates";
 import { httpError } from "../lib/http-error";
 import { CIE_TESTS, suggestOutcome, summarizeStudent } from "../lib/risk";
-import { canViewStudent } from "./access.service";
+import { hasFullAccess } from "./access.service";
 import { getThresholds } from "./config.service";
 
 const ACTIONS = Object.values(FollowUpAction);
@@ -114,7 +114,7 @@ export async function reviewFollowUp(followUpId: string, userId: string, data: {
     include: { student: { select: { userId: true } } },
   });
   if (!followUp) throw httpError(404, "Follow-up not found");
-  if (!(await canViewStudent(userId, followUp.student.userId))) throw httpError(403, "This student is not assigned to you");
+  if (!(await hasFullAccess(userId, followUp.student.userId))) throw httpError(403, "Only the student's mentor and HOD can do this");
 
   const { now } = await currentFigures(followUp.student.userId);
   const { count } = await prisma.followUp.updateMany({

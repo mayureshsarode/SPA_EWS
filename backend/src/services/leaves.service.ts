@@ -1,7 +1,7 @@
 import prisma from "../config/prisma";
 import { dateText, parseDate } from "../lib/dates";
 import { httpError } from "../lib/http-error";
-import { visibleStudents } from "./access.service";
+import { getDepartmentScope, getStaffRole, staffRole, visibleStudents } from "./access.service";
 import { leaveStatus } from "./attendance.service";
 import { notify } from "./notification.service";
 import { refreshStudents } from "./semester-record.service";
@@ -84,18 +84,21 @@ export async function createLeaveRequest(data: {
   const requester = await prisma.user.findUniqueOrThrow({ where: { id: data.requesterId }, select: { name: true, departmentId: true } });
   const approvers = await prisma.user.findMany({
     where: {
-      departmentId: requester.departmentId,
       id: { not: data.requesterId },
-      OR: [{ role: { in: ["ADMIN", "SUPER_ADMIN"] } }, { role: "FACULTY", facultyProfile: { adminRole: { not: "NONE" } } }],
+      deactivatedAt: null,
+      // The HOD decides. The super admin is asked only when the HOD is the one who asks.
+      ...((await getStaffRole(data.requesterId)) === "HOD"
+        ? { role: "SUPER_ADMIN" }
+        : { role: "FACULTY", departmentId: requester.departmentId, facultyProfile: { adminRole: { not: "NONE" } } }),
     },
-    select: { id: true, role: true },
+    select: { id: true },
   });
   await notify(approvers.map((a) => ({
     userId: a.id,
     type: "info",
     title: "Leave request waiting",
     message: `${requester.name} asked for leave for ${requests.length} student(s): ${data.reason}`,
-    link: a.role === "FACULTY" ? "/faculty/cc" : "/admin/approvals",
+    link: "/admin/approvals",
   })));
 
   return {
@@ -106,21 +109,15 @@ export async function createLeaveRequest(data: {
 
 /**
  * Get leave requests with optional status filter.
- * Scoped: teachers see their own requests, an HOD the department's, admins all.
+ * With mine, or for a teacher, the own requests. Otherwise an HOD sees the department's and the super admin all.
  */
-export async function getLeaveRequests(
-  userId: string,
-  status?: string
-) {
-  const viewer = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    include: { facultyProfile: { select: { adminRole: true } } },
-  });
-  const isHod = viewer.role === "FACULTY" && (viewer.facultyProfile?.adminRole ?? "NONE") !== "NONE";
-  const where: any = {};
-  if (viewer.role === "FACULTY") {
-    where.requester = isHod ? { user: { departmentId: viewer.departmentId } } : { userId };
-  }
+export async function getLeaveRequests(userId: string, status?: string, mine = false) {
+  const role = await getStaffRole(userId);
+  const scope = await getDepartmentScope(userId);
+  const own = mine || role === "TEACHER";
+  const where: any = {
+    requester: own ? { userId } : { user: { department: { active: true }, ...(scope && { departmentId: scope }) } },
+  };
 
   if (status && status !== "all") {
     where.status = status.toUpperCase();
@@ -148,9 +145,8 @@ export async function getLeaveRequests(
     orderBy: { createdAt: "desc" },
   });
 
-  const canResolve = isHod || viewer.role !== "FACULTY";
   return requests.map((r) => ({
-    canResolve: canResolve && r.status === "PENDING",
+    canResolve: !own && r.status === "PENDING" && r.requester.user.id !== userId,
     dateFrom: dateText(r.dateFrom),
     dateTo: dateText(r.dateTo),
     id: r.id,
@@ -203,20 +199,15 @@ export async function updateLeaveStatus(
   }
 
   // Resolve approver's faculty profile
-  const approver = await prisma.user.findUnique({
+  const approver = await prisma.user.findUniqueOrThrow({
     where: { id: approverUserId },
     include: { facultyProfile: true },
   });
-  if (!approver) throw httpError(404, "Approver not found");
   const approverProfile = approver.facultyProfile;
-
-  // Regular faculty can request leave; only an HOD may resolve requests, and only in their department
-  if (approver.role === "FACULTY") {
-    const isHod = !!approverProfile && approverProfile.adminRole !== "NONE";
-    if (!isHod || request.requester.user.departmentId !== approver.departmentId) {
-      throw httpError(403, "Only the department HOD or an admin can resolve leave requests");
-    }
-  }
+  const role = staffRole(approver);
+  const isHod = role === "HOD" && request.requester.user.departmentId === approver.departmentId;
+  if (!isHod && role !== "SUPER_ADMIN") throw httpError(403, "Only the HOD of the department can decide on this request");
+  if (request.requester.userId === approverUserId) throw httpError(403, "You cannot decide on your own request");
 
   const dbStatus = newStatus.toUpperCase() as "APPROVED" | "REJECTED";
 

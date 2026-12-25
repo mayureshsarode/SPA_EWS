@@ -1,5 +1,5 @@
 import prisma from "../config/prisma";
-import { getDepartmentScope, visibleStudents } from "./access.service";
+import { ACTIVE_USER, getDepartmentScope, StaffRole, visibleStudents } from "./access.service";
 
 const PER_GROUP = 5;
 
@@ -12,14 +12,14 @@ interface SearchResult {
 }
 
 /** Searches only what this user may open: a student never finds other students. */
-export async function search(userId: string, role: string, query: unknown): Promise<SearchResult[]> {
+export async function search(userId: string, role: StaffRole | null, query: unknown): Promise<SearchResult[]> {
   const q = typeof query === "string" ? query.trim() : "";
   if (q.length < 2) return [];
   // % and _ are wildcards in the database, so they are escaped to match only themselves
   const text = { contains: q.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
   const courseMatch = { OR: [{ name: text }, { courseCode: text }] };
 
-  if (role === "STUDENT") {
+  if (role === null) {
     const offerings = await prisma.courseOffering.findMany({
       where: {
         enrollments: { some: { student: { userId } } },
@@ -39,7 +39,6 @@ export async function search(userId: string, role: string, query: unknown): Prom
     ].slice(0, 2 * PER_GROUP);
   }
 
-  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
   const students = await prisma.studentProfile.findMany({
     where: { AND: [await visibleStudents(userId), { OR: [{ user: { name: text } }, { prnNumber: text }] }] },
     include: { user: { select: { name: true, department: { select: { code: true } } } } },
@@ -54,7 +53,7 @@ export async function search(userId: string, role: string, query: unknown): Prom
     category: "student",
   }));
 
-  if (!isAdmin) {
+  if (role === "TEACHER") {
     const offerings = await prisma.courseOffering.findMany({
       where: { faculty: { userId }, course: courseMatch },
       include: { course: true },
@@ -66,10 +65,10 @@ export async function search(userId: string, role: string, query: unknown): Prom
   }
 
   const scope = await getDepartmentScope(userId);
-  const inDepartment = scope === null ? {} : { departmentId: scope };
+  const inDepartment = { department: { active: true }, ...(scope !== null && { departmentId: scope }) };
   const [faculty, courses, departments] = await Promise.all([
     prisma.user.findMany({
-      where: { role: "FACULTY", name: text, ...inDepartment },
+      where: { ...ACTIVE_USER, role: "FACULTY", name: text, ...inDepartment },
       include: { department: true, facultyProfile: true },
       orderBy: { name: "asc" },
       take: PER_GROUP,
@@ -80,10 +79,9 @@ export async function search(userId: string, role: string, query: unknown): Prom
       orderBy: { name: "asc" },
       take: PER_GROUP,
     }),
-    prisma.department.findMany({
-      where: { OR: [{ name: text }, { code: text }], ...(scope === null ? {} : { id: scope }) },
-      take: PER_GROUP,
-    }),
+    role === "SUPER_ADMIN"
+      ? prisma.department.findMany({ where: { active: true, OR: [{ name: text }, { code: text }] }, take: PER_GROUP })
+      : [],
   ]);
   return [
     ...results,

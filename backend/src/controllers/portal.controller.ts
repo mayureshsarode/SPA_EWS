@@ -13,6 +13,6 @@ export async function readNotificationsHandler(req: Request, res: Response) {
 }
 
 export async function searchHandler(req: Request, res: Response) {
-  const data = await search(req.user!.userId, req.user!.role, req.query.q);
+  const data = await search(req.user!.userId, req.user!.staffRole, req.query.q);
   res.json({ success: true, data });
 }

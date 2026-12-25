@@ -6,6 +6,7 @@ import { CIE_TESTS, summarizeStudent } from "../lib/risk";
 import { randomInt } from "crypto";
 import { httpError } from "../lib/http-error";
 import { assertStrongPassword } from "../lib/login-guard";
+import { currentOfferings, staffRole } from "./access.service";
 import { getThresholds } from "./config.service";
 import { clearAttempts, countAttempt } from "./login-lock.service";
 
@@ -14,25 +15,20 @@ export const SESSION_HOURS = 24;
 interface TokenUser {
   id: string;
   role: string;
-  departmentId: string;
-  facultyProfile: { adminRole: string } | null;
 }
 
 function signToken(user: TokenUser) {
-  const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
-  const adminRole = isAdmin ? user.facultyProfile?.adminRole : undefined;
-  return jwt.sign(
-    { userId: user.id, role: user.role, departmentId: user.departmentId, adminRole },
-    JWT_SECRET,
-    { expiresIn: `${SESSION_HOURS}h` }
-  );
+  return jwt.sign({ userId: user.id, role: user.role }, JWT_SECRET, { expiresIn: `${SESSION_HOURS}h` });
 }
 
 const COLLEGE_DOMAIN = "spa-ews.edu.in";
 const UNUSED_HASH = bcrypt.hashSync(randomInt(2 ** 40).toString(), 10);
 
-function assertActive(user: { deactivatedAt: Date | null }) {
+function assertActive(user: { role: string; deactivatedAt: Date | null; department: { active: boolean; name: string } }) {
   if (user.deactivatedAt) throw httpError(403, "This account is deactivated. Contact your department admin.");
+  if (!user.department.active && user.role !== "SUPER_ADMIN") {
+    throw httpError(403, `${user.department.name} is not in use at present. Contact the administrator.`);
+  }
 }
 
 interface LoginInput {
@@ -53,7 +49,7 @@ export async function loginUser({ email, password, role }: LoginInput) {
     where: input.includes("@")
       ? { email: input }
       : { OR: [{ email: `${input}@${COLLEGE_DOMAIN}` }, { studentProfile: { prnNumber: { equals: input, mode: "insensitive" } } }] },
-    include: { facultyProfile: { select: { adminRole: true } } },
+    include: { department: { select: { active: true, name: true } } },
   });
   const key = user?.email ?? input; // one counter per account, whichever name was typed
   await countAttempt(key);
@@ -150,6 +146,15 @@ async function buildProfile(user: any) {
     safeUser.studentProfile.ewsStatus = summary.status;
   }
 
+  // The website shows only the pages this person can use
+  const faculty = safeUser.facultyProfile;
+  safeUser.access = {
+    staffRole: staffRole(user),
+    isMentor: !!faculty?.mentoredStudents.length,
+    isCoordinator: !!faculty?.classCoordinatorFor.length,
+    teaches: !!faculty && (await prisma.courseOffering.count({ where: await currentOfferings(user.id) })) > 0,
+  };
+
   return safeUser;
 }
 
@@ -206,7 +211,7 @@ export async function requestAdminOtp(email: string) {
 export async function verifyAdminOtp(email: string, otpInput: string) {
   const user = await prisma.user.findUnique({
     where: { email: email.toLowerCase().trim() },
-    include: { facultyProfile: { select: { adminRole: true } } },
+    include: { department: { select: { active: true, name: true } } },
   });
   if (!user) throw Object.assign(new Error("Invalid request"), { statusCode: 400 });
   await countAttempt(user.email);

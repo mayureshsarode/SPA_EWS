@@ -4,7 +4,7 @@ import { csvRow, parseCsv } from "../lib/csv";
 import { dateText, today } from "../lib/dates";
 import { httpError } from "../lib/http-error";
 import { buildPdf } from "../lib/pdf";
-import { getDepartmentScope } from "./access.service";
+import { ACTIVE_USER, getDepartmentScope } from "./access.service";
 import { getThresholds } from "./config.service";
 import { CURRENT_RECORD, currentSummary } from "./semester-record.service";
 
@@ -17,7 +17,7 @@ const TITLES: Record<string, string> = {
 async function studentSummaries(scope: string | null) {
   const [students, thresholds] = await Promise.all([
     prisma.studentProfile.findMany({
-      where: { courseEnrollments: { some: {} }, user: { deactivatedAt: null, ...(scope && { departmentId: scope }) } },
+      where: { courseEnrollments: { some: {} }, user: { ...ACTIVE_USER, ...(scope && { departmentId: scope }) } },
       include: {
         user: { select: { name: true, department: { select: { name: true, code: true } } } },
         mentor: { include: { user: { select: { name: true } } } },
@@ -62,7 +62,9 @@ async function buildDefaulters(scope: string | null) {
 }
 
 async function buildFollowUps(scope: string | null) {
-  const where: Prisma.FollowUpWhereInput = scope ? { student: { user: { departmentId: scope } } } : {};
+  const where: Prisma.FollowUpWhereInput = {
+    student: { user: { department: { active: true }, ...(scope && { departmentId: scope }) } },
+  };
   const list = await prisma.followUp.findMany({
     where,
     include: {

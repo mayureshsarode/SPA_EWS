@@ -19,7 +19,7 @@ import {
 import { authenticate } from "../middleware/auth";
 import { roleGuard } from "../middleware/role-guard";
 import { asyncHandler } from "../middleware/error-handler";
-import { requireStudentAccess } from "../services/access.service";
+import { requireFullAccess, requireStudentAccess } from "../services/access.service";
 
 const router = Router();
 
@@ -38,17 +38,19 @@ router.get("/me/alerts", asyncHandler(alertsHandler));
 router.use("/students/:id", asyncHandler(requireStudentAccess));
 router.get("/students/:id", asyncHandler(studentProfile));
 
-router.get("/students/:id/trends", asyncHandler(studentTrends));
-router.get("/students/:id/report", asyncHandler(studentReport));
+// The rest is only for the mentor and the HOD
+const full = asyncHandler(requireFullAccess);
+router.get("/students/:id/trends", full, asyncHandler(studentTrends));
+router.get("/students/:id/report", full, asyncHandler(studentReport));
 
 // Mentor follow-up: what was done for a student, and whether it helped
-router.get("/students/:id/follow-ups", asyncHandler(studentFollowUps));
-router.post("/students/:id/follow-ups", asyncHandler(createFollowUp));
+router.get("/students/:id/follow-ups", full, asyncHandler(studentFollowUps));
+router.post("/students/:id/follow-ups", full, roleGuard("FACULTY"), asyncHandler(createFollowUp));
 router.get("/me/follow-ups", asyncHandler(myFollowUps));
 router.put("/follow-ups/:followUpId/review", asyncHandler(reviewFollowUpHandler));
 
 // ML Trigger
-router.post("/students/:id/ml", asyncHandler(runStudentMLHandler));
+router.post("/students/:id/ml", full, asyncHandler(runStudentMLHandler));
 
 // CSV exports
 router.get("/export/attendance", asyncHandler(exportAttendance));

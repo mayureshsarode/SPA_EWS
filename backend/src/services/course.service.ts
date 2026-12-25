@@ -10,7 +10,7 @@ import { refreshStudents } from "./semester-record.service";
  * Dept admins only see their department courses.
  */
 export async function getCourses(requestingUserId?: string) {
-  const where: any = {};
+  const where: any = { department: { active: true } };
 
   // Dept admins only see their own department
   if (requestingUserId) {
@@ -141,7 +141,7 @@ export async function deleteCourse(courseId: string, userId: string) {
 export async function exportCoursesCSV(requestingUserId: string): Promise<string> {
   const scope = await getDepartmentScope(requestingUserId);
   const courses = await prisma.course.findMany({
-    where: scope !== null ? { departmentId: scope } : {},
+    where: { department: { active: true }, ...(scope !== null && { departmentId: scope }) },
     include: {
       department: true,
       offerings: {

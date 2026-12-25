@@ -4,7 +4,7 @@ import { csvRow } from "../lib/csv";
 import { httpError } from "../lib/http-error";
 import { assertStrongPassword } from "../lib/login-guard";
 import { recheckAccount } from "../middleware/auth";
-import { getDepartmentScope } from "./access.service";
+import { getDepartmentScope, staffRole } from "./access.service";
 import { assertInScope, requireText } from "./admin-access";
 import { refreshStudents } from "./semester-record.service";
 
@@ -12,12 +12,17 @@ const USER_ROLES = ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"];
 
 export const USERS_PER_PAGE = 50;
 
+/** A department admin looks after students and teachers, not other admins. */
+function assertPerson(role: string) {
+  if (role === "ADMIN" || role === "SUPER_ADMIN") throw httpError(403, "Only a super admin can manage admin accounts");
+}
+
 /**
  * Returns one page of users with search and role filter, or all of them when no page is given.
  * Dept admins only see their department users.
  */
 export async function getUsers(search?: string, role?: string, requestingUserId?: string, page?: number) {
-  const where: any = {};
+  const where: any = { department: { active: true } };
 
   if (role && role !== "all") {
     where.role = role.toUpperCase();
@@ -55,6 +60,7 @@ export async function getUsers(search?: string, role?: string, requestingUserId?
     department: u.department.name,
     departmentCode: u.department.code,
     departmentId: u.departmentId,
+    staffRole: staffRole(u),
     studentProfile: u.studentProfile || null,
     facultyProfile: u.facultyProfile || null,
     createdAt: u.createdAt,
@@ -88,13 +94,17 @@ export async function createUser(data: {
   const role = data.role.toUpperCase();
   if (!USER_ROLES.includes(role)) throw httpError(400, `role must be one of ${USER_ROLES.join(", ")}`);
   // Without a PRN no student profile is created, and the student's pages cannot load
-  if (role === "STUDENT") requireText(data.prnNumber, "prnNumber");
+  if (role === "STUDENT") {
+    requireText(data.prnNumber, "prnNumber");
+    requireText(data.division, "division");
+    if (!Number.isInteger(data.currentSemester) || data.currentSemester! < 1 || data.currentSemester! > 8) {
+      throw httpError(400, "currentSemester must be from 1 to 8");
+    }
+  }
 
   const scope = await getDepartmentScope(createdByUserId);
   assertInScope(scope, data.departmentId);
-  if (scope !== null && role === "SUPER_ADMIN") {
-    throw httpError(403, "Only a super admin can create super admin accounts");
-  }
+  if (scope !== null) assertPerson(role);
 
   const department = await prisma.department.findUnique({ where: { id: data.departmentId } });
   if (!department) throw httpError(400, "Department not found");
@@ -121,8 +131,8 @@ export async function createUser(data: {
             admissionType: (data.admissionType?.toUpperCase() || "REGULAR") as any,
             coreBranchCode: data.coreBranchCode || department.code,
             academicYear: data.academicYear || "2024-25",
-            currentSemester: data.currentSemester || 3,
-            division: data.division || "A",
+            currentSemester: data.currentSemester!,
+            division: data.division!.trim(),
           },
         },
       } : {}),
@@ -182,9 +192,7 @@ export async function updateUser(userId: string, data: {
   const scope = await getDepartmentScope(updatedByUserId);
   assertInScope(scope, user.departmentId);
   if (data.departmentId) assertInScope(scope, data.departmentId);
-  if (scope !== null && user.role === "SUPER_ADMIN") {
-    throw httpError(403, "Only a super admin can change super admin accounts");
-  }
+  if (scope !== null) assertPerson(user.role);
 
   // Update base user fields
   const updateData: any = {};
@@ -247,7 +255,7 @@ export async function setUserActive(userId: string, active: unknown, adminUserId
   if (!user) throw httpError(404, "User not found");
   const scope = await getDepartmentScope(adminUserId);
   assertInScope(scope, user.departmentId);
-  if (scope !== null && user.role === "SUPER_ADMIN") throw httpError(403, "Only a super admin can change super admin accounts");
+  if (scope !== null) assertPerson(user.role);
 
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { deactivatedAt: active ? null : new Date() } }),
@@ -329,7 +337,7 @@ export async function deleteUser(userId: string, deletedByUserId: string) {
 export async function exportUsersCSV(requestingUserId: string): Promise<string> {
   const scope = await getDepartmentScope(requestingUserId);
   const users = await prisma.user.findMany({
-    where: scope !== null ? { departmentId: scope } : {},
+    where: { department: { active: true }, ...(scope !== null && { departmentId: scope }) },
     include: {
       department: true,
       studentProfile: true,

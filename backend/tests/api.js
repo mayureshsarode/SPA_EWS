@@ -1,7 +1,7 @@
 // End-to-end checks of the API: login lock, access rules, lectures, leave, notifications, search, chat,
 // follow-ups, reports and deletion. It changes data, so it only runs on a local database whose name
 // ends in _test or _ci. Needs the backend running on that same database with the sample data loaded:
-//   npx prisma migrate deploy, then prisma/seed-01 to seed-04 (seed-04 with "se1") and seed-06
+//   npx prisma migrate deploy, then prisma/seed-01 to seed-04 (seed-04 with "se1" and "fe1") and seed-06
 // Usage: npm run test:api
 const { Pool } = require("pg");
 const target = new URL(process.env.DATABASE_URL || "postgresql://missing/none");
@@ -142,23 +142,31 @@ async function requireSameDatabase() {
   ok("short password on create", r.s === 400, r);
   // 2 access
   const P = `/faculty/students/${s1.userId}`;
-  for (const [k, e] of [
-    ["t", 200],
-    ["m", 200],
-    ["c", 200],
-    ["h", 200],
-    ["a", 200],
-    ["x", 403],
-    ["eh", 403],
-    ["s", 403],
+  // The mentor and HOD see everything; the teacher and coordinator only attendance and marks
+  for (const [k, page, rest] of [
+    ["t", 200, 403],
+    ["m", 200, 200],
+    ["c", 200, 403],
+    ["h", 200, 200],
+    ["a", 200, 200],
+    ["x", 403, 403],
+    ["eh", 403, 403],
+    ["s", 403, 403],
   ])
-    for (const [m, p] of [
-      ["GET", P],
-      ["GET", P + "/follow-ups"],
+    for (const [p, e] of [
+      [P, page],
+      [P + "/follow-ups", rest],
+      [P + "/report", rest],
     ]) {
-      r = await call(m, p, T[k]);
-      ok(`access ${k} ${m} ${p.slice(-12)} = ${e}`, r.s === e, r.j.message || r.s);
+      r = await call("GET", p, T[k]);
+      ok(`access ${k} ${p.slice(-12)} = ${e}`, r.s === e, r.j.message || r.s);
+      if (p === P && e === 200) {
+        const personal = ["mlRiskLevel", "financialStressFlag", "externalAssessments"].some((f) => f in r.d);
+        ok(`personal details for ${k}`, personal === (rest === 200) && r.d.fullAccess === personal && r.d.subjects.length > 0, r.d);
+      }
     }
+  ok("super admin adds no follow-up", (await call("POST", P + "/follow-ups", T.a, { action: "OTHER", notes: "x" })).s === 403);
+  ok("teacher starts no prediction", (await call("POST", P + "/ml", T.t)).s === 403);
   ok("ML run blocked", (await call("POST", P + "/ml", T.x)).s === 403);
   ok("follow-up add blocked", (await call("POST", P + "/follow-ups", T.x, { action: "OTHER", notes: "x" })).s === 403);
   ok("unknown student 404", (await call("GET", "/faculty/students/nope", T.t)).s === 404);
@@ -482,6 +490,7 @@ async function requireSameDatabase() {
     (await call("POST", "/admin/users", T.a, { name: "Test " + email, email, password: PW, role, departmentId: dep[code] })).d.id;
   const daId = await addUser("ce.admin@x.y", "ADMIN", "CE");
   const D = (await login("ce.admin@x.y", "admin")).j.token;
+  const HB = (b) => call("PUT", "/admin/batches/assign-mentor", T.h, b);
   const itStudent = (await q(`select "userId" u from "StudentProfile" where "coreBranchCode"='IT' and "currentSemester"=4 limit 1`))[0];
   for (const [name, m, p, b] of [
     ["batches", "GET", "/admin/batches/IT"],
@@ -495,6 +504,15 @@ async function requireSameDatabase() {
     ["limits by the other route", "PUT", "/config", { marks_threshold: "50" }],
     ["delete user", "DELETE", "/admin/users/" + ST[1].userId],
     ["clean history", "POST", "/admin/audit-log/cleanup", { before: "2020-01-01", count: 0 }],
+    ["history", "GET", "/admin/audit-log"],
+    ["reports", "GET", "/admin/reports"],
+    ["leave", "GET", "/leaves"],
+    ["own coordinator", "PUT", "/admin/assignments/cc", { facultyUserId: X.id, departmentId: dep.CE, semester: 4, division: "SE-1" }],
+    ["new admin", "POST", "/admin/users", { name: "x", email: "x1@x.y", password: PW, role: "ADMIN", departmentId: dep.CE }],
+    ["change an admin", "PUT", "/admin/users/" + (await q(`select id from "User" where email='ce.admin@spa-ews.edu.in'`))[0].id, { name: "x" }],
+    ["follow-ups", "GET", P + "/follow-ups"],
+    ["hide department", "PUT", `/admin/departments/${dep.CE}/status`, { active: false }],
+    ["change HOD", "PUT", `/admin/departments/${dep.CE}/hod`, { facultyUserId: X.id }],
     ...(itStudent ? [["mentor", "PUT", "/admin/assignments/mentor", { studentUserId: itStudent.u, mentorUserId: X.id }]] : []),
   ])
     ok("department admin refused: " + name, (r = await call(m, p, D, b)).s === 403, r);
@@ -504,7 +522,9 @@ async function requireSameDatabase() {
   const list = async () => (await call("GET", `/admin/batches/CE?semester=4&division=${s1.division}`, D)).d;
   let bt = await list();
   ok("everyone in one batch", bt.withoutBatch.length === 0 && bt.batches.every((b) => b.studentCount > 0), bt.withoutBatch.length);
-  r = await call("PUT", "/admin/batches/assign-mentor", D, { batchId: bt.batches[0].id, mentorUserId: X.id });
+  ok("the HOD chooses mentors", (await call("PUT", "/admin/batches/assign-mentor", D, { batchId: bt.batches[0].id, mentorUserId: X.id })).s === 403);
+  ok("not from another department", (await HB({ batchId: bt.batches[0].id, mentorUserId: EH.id })).s === 400);
+  r = await HB({ batchId: bt.batches[0].id, mentorUserId: X.id });
   ok("batch mentor reaches the students", r.s === 200 && r.d.studentsUpdated === bt.batches[0].studentCount, r.d || r.j);
   const moved = bt.batches[1].students[0];
   r = await call("PUT", "/admin/batches/assign-student", D, { batchId: bt.batches[0].id, studentUserId: moved.id });
@@ -513,6 +533,56 @@ async function requireSameDatabase() {
   bt = await list();
   ok("larger batches leave no empty ones", bt.batches.length === 1 && bt.withoutBatch.length === 0, bt.batches.length);
   ok("bad batch size", (await call("POST", "/admin/batches/auto-create", D, { ...BC, batchSize: 0 })).s === 400);
+  // 11b what an HOD may do
+  for (const [name, m, p, b] of [
+    ["add user", "POST", "/admin/users", { name: "x", email: "x2@x.y", password: PW, role: "FACULTY", departmentId: dep.CE }],
+    ["batches", "POST", "/admin/batches/auto-create", { ...BC, batchSize: 20 }],
+    ["limits", "PUT", "/admin/thresholds", { marks_threshold: 50 }],
+    ["history", "GET", "/admin/audit-log"],
+    ["IT mentors", "POST", "/admin/batches/share-mentors", { departmentCode: "IT", semester: 4 }],
+  ])
+    ok("HOD refused: " + name, (r = await call(m, p, T.h, b)).s === 403, r);
+  const hd = (await call("GET", "/admin/dashboard", T.h)).d;
+  const all = (await call("GET", "/admin/dashboard", T.a)).d;
+  ok("HOD sees the own department's numbers", hd.totalDepartments === 1 && hd.totalStudents > 0 && hd.totalStudents < all.totalStudents, hd);
+  const hl = (await call("GET", "/admin/leadership", T.h)).d;
+  ok("HOD overview", hl.departments.length === 1 && hl.departments[0].code === "CE", hl);
+  ok("HOD lists only the department", (await call("GET", "/admin/users", T.h)).d.every((u) => u.departmentId === dep.CE));
+  ok("teacher has no admin pages", (await call("GET", "/admin/dashboard", T.m)).s === 403);
+  // First-year students get first-year teachers as mentors
+  await q(`update "StudentProfile" s set "mentorId"=$1 from "User" u where u.id=s."userId" and u."departmentId"=$2`, [X.fid, dep.FY]);
+  r = await call("POST", "/admin/batches/share-mentors", T.a, { departmentCode: "FY", semester: 2 });
+  ok("mentors shared out", r.s === 200 && r.j.assigned === r.j.batches && r.j.batches > 0, r);
+  const fy = await q(`select mu."departmentId" d, f."adminRole" r, count(*)::int c from "StudentProfile" s join "User" u on u.id=s."userId" left join "FacultyProfile" f on f.id=s."mentorId" left join "User" mu on mu.id=f."userId" where u."departmentId"=$1 group by f.id,1,2`, [dep.FY]);
+  ok("every first-year mentor is a first-year teacher", fy.every((x) => x.d === dep.FY && x.r === "NONE" && x.c <= 20), fy);
+  ok("again changes nothing", (await call("POST", "/admin/batches/share-mentors", T.a, { departmentCode: "FY", semester: 2 })).j.assigned === 0);
+  // Hiding a department
+  const itAdmin = (await login("it.admin@spa-ews.edu.in", "admin")).j.token;
+  const itTeacher = (await q(`select u.email,u.name from "User" u where u.role='FACULTY' and u."departmentId"=$1 limit 1`, [dep.IT]))[0];
+  const hide = (code, active) => call("PUT", `/admin/departments/${dep[code]}/status`, T.a, { active });
+  ok("IT is in use", !!itAdmin && (await S("a", itTeacher.name)).length === 1);
+  ok("hidden", (r = await hide("IT", false)).s === 200, r);
+  const h1 = (await call("GET", "/admin/dashboard", T.a)).d;
+  ok("left out of the numbers", h1.totalDepartments === all.totalDepartments - 1 && h1.totalFaculty < all.totalFaculty, h1);
+  ok("its people are signed out", (await call("GET", "/auth/me", itAdmin)).s === 401 && (await login(itTeacher.email, "faculty")).s === 403);
+  ok("gone from search and lists", (await S("a", itTeacher.name)).length === 0 && !(await call("GET", "/admin/departments", T.a)).d.some((d) => d.code === "IT") && !(await call("GET", "/admin/leadership", T.a)).d.departments.some((d) => d.code === "IT"));
+  ok("still listed for the super admin", (await call("GET", "/admin/departments?hidden=true", T.a)).d.some((d) => d.code === "IT" && !d.active && d.facultyCount > 0));
+  ok("super admin is never locked out", (await hide("CE", false)).s === 200 && (await call("GET", "/auth/me", T.a)).s === 200 && (await login("system.admin@spa-ews.edu.in", "admin")).s === 200);
+  await hide("CE", true);
+  ok("shown again", (await hide("IT", true)).s === 200 && (await login(itTeacher.email, "faculty")).s === 200);
+  // A department has one HOD
+  const [fyT, oldHod] = [
+    (await q(`select u.id,u.email from "User" u join "FacultyProfile" f on f."userId"=u.id where u."departmentId"=$1 and f."adminRole"='NONE' order by u.email limit 1`, [dep.FY]))[0],
+    (await q(`select u.id,u.email from "User" u join "FacultyProfile" f on f."userId"=u.id where u."departmentId"=$1 and f."adminRole"<>'NONE'`, [dep.FY]))[0],
+  ];
+  const old = (await login(oldHod.email, "faculty")).j.token;
+  ok("HOD opens the department", (await call("GET", "/admin/dashboard", old)).s === 200);
+  ok("HOD from another department refused", (await call("PUT", `/admin/departments/${dep.FY}/hod`, T.a, { facultyUserId: X.id })).s === 400);
+  ok("HOD changed", (await call("PUT", `/admin/departments/${dep.FY}/hod`, T.a, { facultyUserId: fyT.id })).s === 200);
+  ok("counts at once", (await call("GET", "/admin/dashboard", old)).s === 403 && (await login(fyT.email, "faculty")).j.user.access.staffRole === "HOD");
+  await call("PUT", `/admin/departments/${dep.FY}/hod`, T.a, { facultyUserId: oldHod.id });
+  r = (await call("GET", "/auth/me", T.m)).j.user.access;
+  ok("own duties", r.staffRole === "TEACHER" && r.isMentor === true, r);
 
   const count = async () => (await call("GET", "/admin/dashboard", T.a)).d;
   const d0 = await count();
@@ -531,6 +601,7 @@ async function requireSameDatabase() {
   ok("not yourself", (await call("PUT", `/admin/users/${daId}/status`, D, { active: false })).s === 400);
   ok("wrong passwords are stored as a hash", (await q(`select key from "LoginFailure"`)).every((x) => /^[0-9a-f]{64}$/.test(x.key)));
 
+  await q(`delete from "AuditLog" where action='BATCHES_AUTO_CREATED' and details like '%"FY"%'`); // not made by the deleted admin
   ok("history of a deleted admin stays", (await call("DELETE", "/admin/users/" + daId, T.a)).s === 200);
   r = (await call("GET", "/admin/audit-log?action=BATCHES_AUTO_CREATED", T.a)).d;
   ok("shown without the account", r.total === 2 && r.logs.every((l) => l.user === null), r);

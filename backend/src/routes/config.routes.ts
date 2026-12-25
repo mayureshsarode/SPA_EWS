@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { getConfigHandler, updateConfigHandler } from "../controllers/config.controller";
 import { authenticate } from "../middleware/auth";
-import { roleGuard } from "../middleware/role-guard";
+import { staffGuard } from "../middleware/role-guard";
 import { asyncHandler } from "../middleware/error-handler";
 
 const router = Router();
@@ -10,6 +10,6 @@ const router = Router();
 router.get("/", authenticate, asyncHandler(getConfigHandler));
 
 // Admin only — update system config
-router.put("/", authenticate, roleGuard("ADMIN", "SUPER_ADMIN"), asyncHandler(updateConfigHandler));
+router.put("/", authenticate, staffGuard("SUPER_ADMIN"), asyncHandler(updateConfigHandler));
 
 export default router;

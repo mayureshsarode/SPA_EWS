@@ -34,7 +34,7 @@ export async function submitRequest(req: Request, res: Response) {
  */
 export async function listRequests(req: Request, res: Response) {
   const { status } = req.query;
-  const data = await getLeaveRequests(req.user!.userId, status as string | undefined);
+  const data = await getLeaveRequests(req.user!.userId, status as string | undefined, req.query.mine === "true");
   res.json({ success: true, data });
 }
 

@@ -62,6 +62,7 @@ jobs:
           npx tsx prisma/seed-02-faculty.ts
           npx tsx prisma/seed-03-courses.ts
           npx tsx prisma/seed-04-students.ts se1
+          npx tsx prisma/seed-04-students.ts fe1
           npx tsx prisma/seed-06-assignments.ts
       - name: API tests
         run: |

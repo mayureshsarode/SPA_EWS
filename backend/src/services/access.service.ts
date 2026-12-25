@@ -3,18 +3,37 @@ import { NextFunction, Request, Response } from "express";
 import prisma from "../config/prisma";
 import { httpError } from "../lib/http-error";
 
-/** Selects students whose account is not deactivated. */
-export const ACTIVE_STUDENT = { user: { deactivatedAt: null } } as const;
+/** Selects people who are not deactivated and whose department is not hidden. */
+export const ACTIVE_USER = { deactivatedAt: null, department: { active: true } } as const;
+export const ACTIVE_STUDENT = { user: ACTIVE_USER } as const;
 
-/** Returns null for institution-wide admins, otherwise the only department they may manage. */
+export type StaffRole = "SUPER_ADMIN" | "DEPARTMENT_ADMIN" | "HOD" | "TEACHER";
+
+/** What a member of staff may do. An HOD is a teacher with an admin level in the faculty profile. */
+export function staffRole(user: { role: string; facultyProfile: { adminRole: string } | null }): StaffRole | null {
+  if (user.role === "STUDENT") return null;
+  if (user.role === "SUPER_ADMIN") return "SUPER_ADMIN";
+  if (user.role === "ADMIN") return "DEPARTMENT_ADMIN";
+  return (user.facultyProfile?.adminRole ?? "NONE") === "NONE" ? "TEACHER" : "HOD";
+}
+
+export async function getStaffRole(userId: string): Promise<StaffRole | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, facultyProfile: { select: { adminRole: true } } },
+  });
+  if (!user) throw httpError(401, "Account no longer exists");
+  return staffRole(user);
+}
+
+/** Returns null for the super admin, otherwise the only department this user may manage. */
 export async function getDepartmentScope(requestingUserId: string): Promise<string | null> {
   const user = await prisma.user.findUnique({
     where: { id: requestingUserId },
-    include: { facultyProfile: { select: { adminRole: true } } },
+    select: { role: true, departmentId: true },
   });
   if (!user) throw httpError(401, "Account no longer exists");
-  const isSuper = user.role === "SUPER_ADMIN" || user.facultyProfile?.adminRole === "SUPER_ADMIN";
-  return isSuper ? null : user.departmentId;
+  return user.role === "SUPER_ADMIN" ? null : user.departmentId;
 }
 
 /**
@@ -36,8 +55,8 @@ export async function currentOfferings(facultyUserId: string): Promise<Prisma.Co
 }
 
 /**
- * The students whose full profile this member of staff may see: their mentees, the students they
- * teach, the divisions they coordinate, and for an HOD or admin, the whole department.
+ * The students this member of staff may open: their mentees, the students they teach, the
+ * divisions they coordinate, and for an HOD or admin, the whole department.
  */
 export async function visibleStudents(userId: string): Promise<Prisma.StudentProfileWhereInput> {
   const user = await prisma.user.findUnique({
@@ -46,12 +65,12 @@ export async function visibleStudents(userId: string): Promise<Prisma.StudentPro
   });
   if (!user) throw httpError(401, "Account no longer exists");
   const faculty = user.facultyProfile;
-  const adminRole = faculty?.adminRole ?? "NONE";
-
-  if (user.role === "SUPER_ADMIN" || adminRole === "SUPER_ADMIN") return {};
+  const role = staffRole(user);
+  const shown = { user: { department: { active: true } } };
+  if (role === "SUPER_ADMIN") return shown;
 
   const allowed: Prisma.StudentProfileWhereInput[] = [];
-  if (user.role === "ADMIN" || adminRole !== "NONE") {
+  if (role === "DEPARTMENT_ADMIN" || role === "HOD") {
     allowed.push({ user: { departmentId: user.departmentId } });
   }
   if (faculty) {
@@ -65,7 +84,7 @@ export async function visibleStudents(userId: string): Promise<Prisma.StudentPro
       }))
     );
   }
-  return { OR: allowed }; // an empty list matches nobody
+  return { AND: [shown, { OR: allowed }] }; // an empty list matches nobody
 }
 
 export async function canViewStudent(userId: string, studentUserId: string): Promise<boolean> {
@@ -81,6 +100,37 @@ export async function requireStudentAccess(req: Request, _res: Response, next: N
     throw exists
       ? httpError(403, "Only the student's mentor, class coordinator, teachers and HOD can open this profile")
       : httpError(404, "Student not found");
+  }
+  next();
+}
+
+/**
+ * Follow-ups, personal details, predictions and the progress report are for the people who look
+ * after the student: the mentor, the HOD and the super admin. Others see attendance and marks only.
+ */
+export async function hasFullAccess(userId: string, studentUserId: string): Promise<boolean> {
+  const [user, student] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, departmentId: true, facultyProfile: { select: { id: true, adminRole: true } } },
+    }),
+    prisma.studentProfile.findUnique({
+      where: { userId: studentUserId },
+      select: { mentorId: true, user: { select: { departmentId: true, department: { select: { active: true } } } } },
+    }),
+  ]);
+  if (!user || !student?.user.department.active) return false;
+  const role = staffRole(user);
+  return (
+    role === "SUPER_ADMIN" ||
+    (role === "HOD" && user.departmentId === student.user.departmentId) ||
+    (!!user.facultyProfile && user.facultyProfile.id === student.mentorId)
+  );
+}
+
+export async function requireFullAccess(req: Request, _res: Response, next: NextFunction) {
+  if (!(await hasFullAccess(req.user!.userId, req.params.id as string))) {
+    throw httpError(403, "Only the student's mentor and HOD can see this");
   }
   next();
 }

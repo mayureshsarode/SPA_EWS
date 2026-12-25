@@ -1,6 +1,6 @@
 import prisma from "../config/prisma";
 import { httpError } from "../lib/http-error";
-import { activeFaculty, managedDepartment, requireText } from "./admin-access";
+import { managedDepartment, requireText, teacherOf } from "./admin-access";
 import { refreshStudents } from "./semester-record.service";
 
 /** 'A1' is batch 1 of division 1. */
@@ -79,7 +79,7 @@ export async function autoCreateBatches(
   batchSize: number,
   userId: string
 ) {
-  await managedDepartment({ code: departmentCode }, userId);
+  const department = await managedDepartment({ code: departmentCode }, userId);
   requireText(division, "division");
   if (!Number.isInteger(semester)) throw httpError(400, "semester must be a whole number");
   if (!Number.isInteger(batchSize) || batchSize < 5 || batchSize > 100) {
@@ -98,7 +98,14 @@ export async function autoCreateBatches(
   const batchCount = Math.ceil(students.length / batchSize);
   if (batchCount > 26) throw httpError(400, "Choose a larger batch size");
 
+  // A mentor from another department is not carried over to the students
+  const outsiders = await prisma.batch.findMany({
+    where: { ...where, mentor: { user: { departmentId: { not: department.id } } } },
+    select: { id: true },
+  });
+
   const batches = await prisma.$transaction(async (tx) => {
+    await tx.batch.updateMany({ where: { id: { in: outsiders.map((b) => b.id) } }, data: { mentorId: null } });
     const created = [];
     for (let i = 0; i < batchCount; i++) {
       const name = `${String.fromCharCode(65 + i)}${divNum}`;
@@ -135,17 +142,17 @@ async function managedBatch(batchId: string, adminUserId: string) {
   requireText(batchId, "batchId");
   const batch = await prisma.batch.findUnique({ where: { id: batchId } });
   if (!batch) throw httpError(404, "Batch not found");
-  await managedDepartment({ code: batch.departmentCode }, adminUserId);
-  return batch;
+  const department = await managedDepartment({ code: batch.departmentCode }, adminUserId);
+  return { batch, department };
 }
 
 /**
  * Assign a mentor to a batch. Cascades: updates ALL students in that batch.
  */
 export async function assignBatchMentor(batchId: string, mentorUserId: string, adminUserId: string) {
-  const batch = await managedBatch(batchId, adminUserId);
+  const { batch, department } = await managedBatch(batchId, adminUserId);
   requireText(mentorUserId, "mentorUserId");
-  const mentorProfile = await activeFaculty(mentorUserId);
+  const mentorProfile = await teacherOf(department.id, mentorUserId);
 
   const count = await prisma.$transaction(async (tx) => {
     await tx.batch.update({ where: { id: batchId }, data: { mentorId: mentorProfile.id } });
@@ -173,11 +180,75 @@ export async function assignBatchMentor(batchId: string, mentorUserId: string, a
   return { message: `Mentor assigned to batch ${batch.name}. ${count} students updated.`, studentsUpdated: count };
 }
 
+const BATCH_SIZE = 20;
+
+/**
+ * Gives every batch of a semester a mentor from the department's own teachers, as evenly as possible.
+ * Divisions without batches are divided first. A batch that already has such a mentor keeps them.
+ */
+export async function shareMentors(departmentCode: string, semester: number, userId: string) {
+  const department = await managedDepartment({ code: departmentCode }, userId);
+  if (!Number.isInteger(semester)) throw httpError(400, "semester must be a whole number");
+  const students = { user: { departmentId: department.id, deactivatedAt: null }, currentSemester: semester };
+
+  const [divisions, batched] = await Promise.all([
+    prisma.studentProfile.groupBy({ by: ["division"], where: students, orderBy: { division: "asc" } }),
+    prisma.batch.groupBy({ by: ["division"], where: { departmentCode, semester } }),
+  ]);
+  if (divisions.length === 0) throw httpError(400, "There are no students in this semester");
+  for (const { division } of divisions) {
+    if (!batched.some((b) => b.division === division)) {
+      await autoCreateBatches(departmentCode, semester, division, BATCH_SIZE, userId);
+    }
+  }
+
+  const [batches, teachers] = await Promise.all([
+    prisma.batch.findMany({
+      where: { departmentCode, semester },
+      include: { mentor: { select: { user: { select: { departmentId: true, deactivatedAt: true } } } } },
+      orderBy: [{ division: "asc" }, { name: "asc" }],
+    }),
+    prisma.facultyProfile.findMany({
+      where: { adminRole: "NONE", user: { departmentId: department.id, deactivatedAt: null } },
+      select: { id: true, mentorBatches: { select: { id: true, semester: true } } },
+      orderBy: { user: { name: "asc" } },
+    }),
+  ]);
+  if (teachers.length === 0) throw httpError(400, "This department has no teachers");
+  const load = new Map(teachers.map((t) => [t.id, t.mentorBatches.length]));
+  const waiting = batches.filter((b) => b.mentor?.user.departmentId !== department.id || b.mentor.user.deactivatedAt);
+  const chosen = waiting.map((batch) => {
+    const [mentorId, count] = [...load].reduce((a, b) => (b[1] < a[1] ? b : a));
+    load.set(mentorId, count + 1);
+    return { batch, mentorId };
+  });
+
+  await prisma.$transaction(async (tx) => {
+    for (const { batch, mentorId } of chosen) {
+      await tx.batch.update({ where: { id: batch.id }, data: { mentorId } });
+      await tx.studentProfile.updateMany({
+        where: { ...inDivision(batch), batchNumber: batchNumber(batch.name) },
+        data: { mentorId },
+      });
+    }
+    await tx.auditLog.create({
+      data: {
+        action: "MENTORS_SHARED_OUT",
+        entityType: "Department",
+        entityId: department.id,
+        userId,
+        details: JSON.stringify({ department: departmentCode, semester, batches: chosen.length }),
+      },
+    });
+  }, { maxWait: 10000, timeout: 60000 });
+  return { message: `${chosen.length} of ${batches.length} batches were given a mentor`, batches: batches.length, assigned: chosen.length };
+}
+
 /**
  * Moves a student to a batch: its division, its mentor and the running courses of that division.
  */
 export async function assignStudentToBatch(studentUserId: string, batchId: string, adminUserId: string) {
-  const batch = await managedBatch(batchId, adminUserId);
+  const { batch } = await managedBatch(batchId, adminUserId);
   requireText(studentUserId, "studentUserId");
   const student = await prisma.studentProfile.findUnique({
     where: { userId: studentUserId },

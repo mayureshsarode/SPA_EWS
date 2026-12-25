@@ -143,10 +143,10 @@ export async function getFacultyDashboard(userId: string) {
 }
 
 /**
- * Get a specific student's full profile (for faculty viewing a student).
- * Includes ML prediction data and fetches real-time ML analysis.
+ * A student as staff see them. Without full access: attendance and marks, no personal details,
+ * history or prediction.
  */
-export async function getStudentProfileForFaculty(studentUserId: string) {
+export async function getStudentProfileForFaculty(studentUserId: string, fullAccess: boolean) {
   const user = await prisma.user.findUnique({
     where: { id: studentUserId },
     include: {
@@ -202,9 +202,8 @@ export async function getStudentProfileForFaculty(studentUserId: string) {
 
   const summary = summarizeStudent(profile.courseEnrollments, profile.currentSemester, await getThresholds());
 
-  const prediction = await getPrediction(studentUserId);
-
-  return {
+  const basic = {
+    fullAccess,
     id: user.id,
     name: user.name,
     email: user.email,
@@ -212,11 +211,6 @@ export async function getStudentProfileForFaculty(studentUserId: string) {
     semester: profile.currentSemester,
     division: profile.division,
     prnNumber: profile.prnNumber,
-    admissionType: profile.admissionType,
-    activeBacklogs: profile.activeBacklogs,
-    isHosteler: profile.isHosteler,
-    commuteHours: profile.commuteHours,
-    financialStressFlag: profile.financialStressFlag,
     attendance: summary.attendance,
     internalMarks: summary.marks,
     status: summary.status,
@@ -224,6 +218,17 @@ export async function getStudentProfileForFaculty(studentUserId: string) {
     mentor: profile.mentor
       ? { id: profile.mentor.userId, name: profile.mentor.user.name, email: profile.mentor.user.email }
       : null,
+  };
+  if (!fullAccess) return basic;
+
+  const prediction = await getPrediction(studentUserId);
+  return {
+    ...basic,
+    admissionType: profile.admissionType,
+    activeBacklogs: profile.activeBacklogs,
+    isHosteler: profile.isHosteler,
+    commuteHours: profile.commuteHours,
+    financialStressFlag: profile.financialStressFlag,
     academicHistory: profile.academicHistory,
     externalAssessments: profile.externalAssessments,
     lmsEngagement: profile.lmsEngagement,

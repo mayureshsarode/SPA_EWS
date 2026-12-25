@@ -27,13 +27,15 @@ export function currentSummary(records: { attendance: number; marks: number | nu
   return { attendance, marks, status: riskStatus(attendance, marks, thresholds) };
 }
 
-/** The figures of every student who has a course, for the institution-wide dashboards. */
-export async function getAllSummaries(thresholds: Thresholds) {
+/** The figures of every student who has a course, for the dashboards of a department or the college. */
+export async function getAllSummaries(thresholds: Thresholds, departmentId: string | null) {
   const rows = await prisma.$queryRaw<{ departmentId: string; semester: number; attendance: number; marks: number | null }[]>`
     SELECT u."departmentId", r.semester, r.attendance, r.marks
     FROM "SemesterRecord" r
     JOIN "StudentProfile" s ON s.id = r."studentId"
     JOIN "User" u ON u.id = s."userId"
-    WHERE r."isCurrent" AND u."deactivatedAt" IS NULL`;
+    JOIN "Department" d ON d.id = u."departmentId"
+    WHERE r."isCurrent" AND u."deactivatedAt" IS NULL AND d.active
+      AND (${departmentId}::text IS NULL OR d.id = ${departmentId})`;
   return rows.map((r) => ({ ...r, status: riskStatus(r.attendance, r.marks, thresholds) }));
 }

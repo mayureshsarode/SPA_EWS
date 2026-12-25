@@ -3,12 +3,13 @@ import jwt from "jsonwebtoken";
 import prisma from "../config/prisma";
 import { JWT_SECRET } from "../lib/jwt-secret";
 import { asyncHandler } from "./error-handler";
+import { StaffRole, staffRole } from "../services/access.service";
 
 export interface JwtPayload {
   userId: string;
   role: string;
   departmentId: string;
-  adminRole?: string; // DEPARTMENT_ADMIN, SUPER_ADMIN, NONE
+  staffRole: StaffRole | null; // read from the database, so a change of role counts at once
 }
 
 // Extend Express Request to carry our user
@@ -21,21 +22,33 @@ declare global {
 }
 
 const RECHECK_MS = 60_000;
-const activeUsers = new Map<string, number>(); // user id → when to look again
+type Account = Pick<JwtPayload, "role" | "departmentId" | "staffRole">;
+const activeUsers = new Map<string, { until: number; account: Account }>();
 
-/** Forgets that this account was active, so a deactivated user is signed out at once. */
-export function recheckAccount(userId: string) {
-  activeUsers.delete(userId);
+/** Forgets what is known about this account, or all of them, so a change counts at once. */
+export function recheckAccount(userId?: string) {
+  if (userId) activeUsers.delete(userId);
+  else activeUsers.clear();
 }
 
-/** A session lasts a day, but the account may be deactivated or deleted in between. */
-async function isActive(userId: string) {
+/** A session lasts a day, but the account may be deactivated, hidden or given another role in between. */
+async function activeAccount(userId: string): Promise<Account | null> {
   const now = Date.now();
-  if ((activeUsers.get(userId) ?? 0) > now) return true;
-  if ((await prisma.user.count({ where: { id: userId, deactivatedAt: null } })) === 0) return false;
+  const known = activeUsers.get(userId);
+  if (known && known.until > now) return known.account;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      role: true, departmentId: true, deactivatedAt: true,
+      department: { select: { active: true } },
+      facultyProfile: { select: { adminRole: true } },
+    },
+  });
+  if (!user || user.deactivatedAt || !(user.department.active || user.role === "SUPER_ADMIN")) return null;
+  const account = { role: user.role, departmentId: user.departmentId, staffRole: staffRole(user) };
   if (activeUsers.size > 5000) activeUsers.clear();
-  activeUsers.set(userId, now + RECHECK_MS);
-  return true;
+  activeUsers.set(userId, { until: now + RECHECK_MS, account });
+  return account;
 }
 
 /**
@@ -52,14 +65,15 @@ export const authenticate = asyncHandler(async (req: Request, res: Response, nex
     return;
   }
 
-  let user: JwtPayload | null = null;
+  let userId: string | null = null;
   try {
-    user = jwt.verify(token, JWT_SECRET) as JwtPayload;
+    userId = (jwt.verify(token, JWT_SECRET) as { userId: string }).userId;
   } catch {}
-  if (!user || !(await isActive(user.userId))) {
+  const account = userId && (await activeAccount(userId));
+  if (!userId || !account) {
     res.status(401).json({ success: false, message: "Invalid or expired token" });
     return;
   }
-  req.user = user;
+  req.user = { userId, ...account };
   next();
 });

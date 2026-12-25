@@ -44,6 +44,7 @@ model Department {
   name        String // e.g., "Computer Engineering"
   isFirstYear Boolean  @default(false)
   divisions   String[] @default([]) // e.g., ["SE-1","SE-2","SE-3","SE-4"]
+  active      Boolean  @default(true) // false = hidden everywhere and its people cannot sign in
 
   users   User[]
   courses Course[]

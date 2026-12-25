@@ -49,6 +49,19 @@ async function main() {
     }
   });
   console.log("   ✅ Created super admin");
+
+  // One department admin for each department in use
+  for (const [code, name] of [["CE", "CE Department Admin"], ["IT", "IT Department Admin"], ["FY", "First Year Admin"]]) {
+    await prisma.user.create({
+      data: {
+        email: `${code.toLowerCase()}.admin@spa-ews.edu.in`,
+        passwordHash: password,
+        name,
+        role: Role.ADMIN,
+        departmentId: deptMap.get(code)!.id
+      }
+    });
+  }
   
   // System Config
   await prisma.systemConfig.createMany({

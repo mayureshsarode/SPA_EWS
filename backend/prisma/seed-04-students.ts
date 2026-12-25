@@ -276,7 +276,8 @@ async function main() {
     // 3. Create StudentProfile records
     await prisma.studentProfile.createMany({
       data: chunk.map(r => {
-        const deptFaculty = facultyByDept[r.deptCode] || allFaculty;
+        // First-year students are mentored by the first-year teachers, whatever branch they will join
+        const deptFaculty = facultyByDept[isFE ? "FY" : r.deptCode] || allFaculty;
         return {
           userId: userByEmail.get(`${r.prn}@spa-ews.edu.in`)!,
           prnNumber: r.prn,

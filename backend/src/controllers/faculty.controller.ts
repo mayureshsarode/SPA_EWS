@@ -10,6 +10,7 @@ import {
 import { addFollowUp, getFollowUps, getMyFollowUps, reviewFollowUp } from "../services/follow-up.service";
 import { getStudentTrends, studentListPdf, studentReportPdf } from "../services/student-report.service";
 import { sendPdf } from "../lib/pdf";
+import { hasFullAccess } from "../services/access.service";
 
 export async function dashboard(req: Request, res: Response) {
   const data = await getFacultyDashboard(req.user!.userId);
@@ -17,7 +18,8 @@ export async function dashboard(req: Request, res: Response) {
 }
 
 export async function studentProfile(req: Request, res: Response) {
-  const data = await getStudentProfileForFaculty(req.params.id as string);
+  const id = req.params.id as string;
+  const data = await getStudentProfileForFaculty(id, await hasFullAccess(req.user!.userId, id));
   res.json({ success: true, data });
 }
 

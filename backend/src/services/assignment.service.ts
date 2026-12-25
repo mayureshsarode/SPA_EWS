@@ -1,15 +1,15 @@
 import prisma from "../config/prisma";
 import { getDepartmentScope } from "./access.service";
-import { activeFaculty, assertInScope, managedDepartment } from "./admin-access";
+import { assertInScope, managedDepartment, teacherOf } from "./admin-access";
 
 export async function assignMentor(studentUserId: string, mentorUserId: string, adminUserId: string) {
-  const mentorProfile = await activeFaculty(mentorUserId);
   const studentProfile = await prisma.studentProfile.findUnique({
     where: { userId: studentUserId },
-    include: { user: { select: { departmentId: true } } },
+    include: { user: { select: { departmentId: true, name: true } } },
   });
   if (!studentProfile) throw Object.assign(new Error("Student not found"), { statusCode: 404 });
   assertInScope(await getDepartmentScope(adminUserId), studentProfile.user.departmentId);
+  const mentorProfile = await teacherOf(studentProfile.user.departmentId, mentorUserId);
 
   await prisma.studentProfile.update({
     where: { userId: studentUserId },
@@ -22,7 +22,7 @@ export async function assignMentor(studentUserId: string, mentorUserId: string, 
       entityType: "StudentProfile",
       entityId: studentProfile.id,
       userId: adminUserId,
-      details: JSON.stringify({ studentUserId, mentorUserId }),
+      details: JSON.stringify({ student: studentProfile.user.name, mentor: mentorProfile.user.name }),
     },
   });
 
@@ -31,7 +31,7 @@ export async function assignMentor(studentUserId: string, mentorUserId: string, 
 
 export async function assignClassCoordinator(facultyUserId: string, departmentId: string, semester: number, division: string, adminUserId: string) {
   const dept = await managedDepartment({ id: departmentId }, adminUserId);
-  const facultyProfile = await activeFaculty(facultyUserId);
+  const facultyProfile = await teacherOf(dept.id, facultyUserId);
 
   // Upsert coordinator record
   await prisma.divisionCoordinator.upsert({
@@ -52,7 +52,7 @@ export async function assignClassCoordinator(facultyUserId: string, departmentId
       entityType: "DivisionCoordinator",
       entityId: facultyProfile.id,
       userId: adminUserId,
-      details: JSON.stringify({ facultyUserId, departmentId, semester, division }),
+      details: JSON.stringify({ teacher: facultyProfile.user.name, department: dept.code, semester, division }),
     },
   });
 

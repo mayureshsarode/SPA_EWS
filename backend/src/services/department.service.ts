@@ -1,14 +1,25 @@
 import prisma from "../config/prisma";
 import { httpError } from "../lib/http-error";
-import { assertWholeCollege, managedDepartment, requireText } from "./admin-access";
+import { recheckAccount } from "../middleware/auth";
+import { getDepartmentScope } from "./access.service";
+import { assertWholeCollege, managedDepartment, requireText, teacherOf } from "./admin-access";
 
 /**
- * Returns all departments with stats.
+ * Returns the departments this admin manages, with their numbers. Hidden ones only on request.
  */
-export async function getDepartments() {
-  const [departments, users] = await Promise.all([
-    prisma.department.findMany({ include: { _count: { select: { courses: true } } } }),
+export async function getDepartments(userId: string, withHidden = false) {
+  const scope = await getDepartmentScope(userId);
+  const [departments, users, hods] = await Promise.all([
+    prisma.department.findMany({
+      where: { ...(scope && { id: scope }), ...(!withHidden && { active: true }) },
+      include: { _count: { select: { courses: true } } },
+      orderBy: [{ isFirstYear: "desc" }, { name: "asc" }],
+    }),
     prisma.user.groupBy({ by: ["departmentId", "role"], where: { deactivatedAt: null }, _count: { id: true } }),
+    prisma.user.findMany({
+      where: { role: "FACULTY", deactivatedAt: null, facultyProfile: { adminRole: { not: "NONE" } } },
+      select: { id: true, name: true, departmentId: true },
+    }),
   ]);
   const count = (departmentId: string, role: string) =>
     users.find((u) => u.departmentId === departmentId && u.role === role)?._count.id ?? 0;
@@ -18,6 +29,8 @@ export async function getDepartments() {
     code: d.code,
     name: d.name,
     isFirstYear: d.isFirstYear,
+    active: d.active,
+    hod: hods.filter((h) => h.departmentId === d.id).map(({ id, name }) => ({ id, name }))[0] ?? null,
     studentCount: count(d.id, "STUDENT"),
     facultyCount: count(d.id, "FACULTY"),
     courseCount: d._count.courses,
@@ -65,6 +78,51 @@ export async function updateDepartment(deptId: string, data: { name?: string; co
   });
 
   return updated;
+}
+
+/** Hides a department everywhere, or shows it again. All its records stay. */
+export async function setDepartmentActive(deptId: string, active: unknown, userId: string) {
+  if (typeof active !== "boolean") throw httpError(400, "active must be true or false");
+  const department = await managedDepartment({ id: deptId }, userId);
+  await prisma.$transaction([
+    prisma.department.update({ where: { id: deptId }, data: { active } }),
+    prisma.auditLog.create({
+      data: {
+        action: active ? "DEPARTMENT_SHOWN" : "DEPARTMENT_HIDDEN",
+        entityType: "Department",
+        entityId: deptId,
+        userId,
+        details: JSON.stringify({ name: department.name }),
+      },
+    }),
+  ]);
+  recheckAccount(); // its people are signed out at once
+  return { message: `${department.name} is ${active ? "shown again" : "hidden"}` };
+}
+
+/** A department has one HOD. The previous one becomes an ordinary teacher. */
+export async function setHod(deptId: string, facultyUserId: string, userId: string) {
+  const department = await managedDepartment({ id: deptId }, userId);
+  requireText(facultyUserId, "facultyUserId");
+  const teacher = await teacherOf(deptId, facultyUserId);
+  await prisma.$transaction([
+    prisma.facultyProfile.updateMany({ where: { user: { departmentId: deptId } }, data: { adminRole: "NONE" } }),
+    prisma.facultyProfile.update({
+      where: { id: teacher.id },
+      data: { adminRole: department.isFirstYear ? "FY_ADMIN" : "DEPARTMENT_ADMIN" },
+    }),
+    prisma.auditLog.create({
+      data: {
+        action: "HOD_CHANGED",
+        entityType: "Department",
+        entityId: deptId,
+        userId,
+        details: JSON.stringify({ department: department.name, hod: teacher.user.name }),
+      },
+    }),
+  ]);
+  recheckAccount();
+  return { message: `${teacher.user.name} is now HOD of ${department.name}` };
 }
 
 export async function deleteDepartment(deptId: string, userId: string) {

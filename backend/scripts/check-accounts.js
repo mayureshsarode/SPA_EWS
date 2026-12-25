@@ -18,6 +18,7 @@ function problem({ tab, who }, user, passwordOk) {
   if (user.deactivatedAt) return "account is deactivated";
   if (!ROLES[tab].includes(user.role)) return `role is now ${user.role}`;
   if (who === "Super admin" && user.role !== "SUPER_ADMIN") return `role is now ${user.role}`;
+  if (who.startsWith("Department admin") && user.role !== "ADMIN") return `role is now ${user.role}`;
   if (who.startsWith("HOD") !== (user.adminRole != null && user.adminRole !== "NONE")) return "HOD setting has changed";
   if (!passwordOk) return "password has changed";
   return null;

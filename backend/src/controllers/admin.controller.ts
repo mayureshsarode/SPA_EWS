@@ -3,7 +3,7 @@ import { httpError } from "../lib/http-error";
 import { getAdminDashboard, getLeadershipData } from "../services/admin-dashboard.service";
 import { assignClassCoordinator, assignMentor } from "../services/assignment.service";
 import { cleanAuditLog, exportOldAuditLog, getAuditLog } from "../services/audit.service";
-import { assignBatchMentor, assignStudentToBatch, autoCreateBatches, getBatches } from "../services/batch.service";
+import { assignBatchMentor, assignStudentToBatch, autoCreateBatches, getBatches, shareMentors } from "../services/batch.service";
 import { getThresholds, saveThresholds } from "../services/config.service";
 import { createCourse, deleteCourse, exportCoursesCSV, getCourses, updateCourse } from "../services/course.service";
 import {
@@ -11,6 +11,8 @@ import {
   deleteDepartment,
   getDepartments,
   getDivisions,
+  setDepartmentActive,
+  setHod,
   updateDepartment,
   updateDivisions,
 } from "../services/department.service";
@@ -18,13 +20,13 @@ import { createUser, deleteUser, exportUsersCSV, getUsers, setUserActive, update
 import { sendPdf } from "../lib/pdf";
 import { generateReport, getReportFile, getReportPdf, getReports } from "../services/report.service";
 
-export async function dashboard(_req: Request, res: Response) {
-  const data = await getAdminDashboard();
+export async function dashboard(req: Request, res: Response) {
+  const data = await getAdminDashboard(req.user!.userId);
   res.json({ success: true, data });
 }
 
-export async function departments(_req: Request, res: Response) {
-  const data = await getDepartments();
+export async function departments(req: Request, res: Response) {
+  const data = await getDepartments(req.user!.userId, req.query.hidden === "true");
   res.json({ success: true, data });
 }
 
@@ -36,6 +38,14 @@ export async function createDepartmentHandler(req: Request, res: Response) {
 export async function updateDepartmentHandler(req: Request, res: Response) {
   const data = await updateDepartment(req.params.id as string, req.body, req.user!.userId);
   res.json({ success: true, data });
+}
+
+export async function departmentStatusHandler(req: Request, res: Response) {
+  res.json({ success: true, ...(await setDepartmentActive(req.params.id as string, req.body.active, req.user!.userId)) });
+}
+
+export async function setHodHandler(req: Request, res: Response) {
+  res.json({ success: true, ...(await setHod(req.params.id as string, req.body.facultyUserId, req.user!.userId)) });
 }
 
 export async function deleteDepartmentHandler(req: Request, res: Response) {
@@ -86,8 +96,8 @@ export async function deleteUserHandler(req: Request, res: Response) {
   res.json({ success: true, ...data });
 }
 
-export async function leadership(_req: Request, res: Response) {
-  const data = await getLeadershipData();
+export async function leadership(req: Request, res: Response) {
+  const data = await getLeadershipData(req.user!.userId);
   res.json({ success: true, data });
 }
 
@@ -209,6 +219,11 @@ export async function assignBatchMentorHandler(req: Request, res: Response) {
   const { batchId, mentorUserId } = req.body;
   const data = await assignBatchMentor(batchId, mentorUserId, req.user!.userId);
   res.json({ success: true, data });
+}
+
+export async function shareMentorsHandler(req: Request, res: Response) {
+  const { departmentCode, semester } = req.body;
+  res.json({ success: true, ...(await shareMentors(departmentCode, semester, req.user!.userId)) });
 }
 
 export async function assignStudentToBatchHandler(req: Request, res: Response) {
