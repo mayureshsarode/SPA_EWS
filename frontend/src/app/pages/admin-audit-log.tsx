@@ -21,6 +21,7 @@ import { api } from "../lib/api";
 
 const typeConfig: Record<string, { icon: any; gradient: string; label: string }> = {
   ATTENDANCE_MARKED: { icon: Calendar, gradient: "from-blue-500 to-cyan-500", label: "Attendance" },
+  MARKS_IMPORTED: { icon: FileText, gradient: "from-violet-500 to-purple-500", label: "Marks" },
   LECTURE_CORRECTED: { icon: Calendar, gradient: "from-amber-500 to-orange-500", label: "Attendance" },
   MARKS_UPLOADED: { icon: FileText, gradient: "from-violet-500 to-purple-500", label: "Marks" },
   THRESHOLDS_UPDATED: { icon: Settings, gradient: "from-amber-500 to-orange-500", label: "Settings" },

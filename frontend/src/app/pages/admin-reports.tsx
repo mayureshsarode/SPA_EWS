@@ -10,7 +10,6 @@ type Report = {
   type: string;
   date: string;
   generatedBy: string;
-  fileSize: string;
 };
 
 export function AdminReports() {
@@ -69,7 +68,7 @@ export function AdminReports() {
         <div className="flex flex-col sm:flex-row justify-between gap-4">
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Reports & Exports</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Create reports from today's data and download them as spreadsheets (CSV)</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Create reports from today's data and download them as PDF or as a spreadsheet (CSV)</p>
           </div>
           <div className="flex gap-3">
              <button onClick={() => setShowGenerateModal(true)} className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-medium flex gap-2 items-center hover:bg-indigo-700 transition">
@@ -132,10 +131,18 @@ export function AdminReports() {
                               </div>
                            </td>
                            <td className="p-4 text-slate-600 dark:text-slate-400">{r.generatedBy}</td>
-                           <td className="p-4 text-right">
-                              <button onClick={() => downloadFile(`/admin/reports/${r.id}/download`, `${r.title}.csv`).catch(() => alert("Download failed"))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-medium text-xs flex items-center gap-1.5 ml-auto hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                                <Download className="w-3 h-3" /> {r.fileSize}
-                              </button>
+                           <td className="p-4">
+                              <div className="flex justify-end gap-2">
+                                {["pdf", "csv"].map((format) => (
+                                  <button
+                                    key={format}
+                                    onClick={() => downloadFile(`/admin/reports/${r.id}/download?format=${format}`, `${r.title}.${format}`).catch((err) => alert(err.message))}
+                                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 font-medium text-xs flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                                  >
+                                    <Download className="w-3 h-3" /> {format.toUpperCase()}
+                                  </button>
+                                ))}
+                              </div>
                            </td>
                          </tr>
                        ))}

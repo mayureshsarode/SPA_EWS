@@ -15,7 +15,8 @@ import {
   updateDivisions,
 } from "../services/department.service";
 import { createUser, deleteUser, exportUsersCSV, getUsers, setUserActive, updateUser } from "../services/user.service";
-import { generateReport, getReportFile, getReports } from "../services/report.service";
+import { sendPdf } from "../lib/pdf";
+import { generateReport, getReportFile, getReportPdf, getReports } from "../services/report.service";
 
 export async function dashboard(_req: Request, res: Response) {
   const data = await getAdminDashboard();
@@ -160,7 +161,10 @@ export async function generateReportHandler(req: Request, res: Response) {
 }
 
 export async function downloadReportHandler(req: Request, res: Response) {
-  const csv = await getReportFile(req.user!.userId, req.params.id as string);
+  const userId = req.user!.userId;
+  const id = req.params.id as string;
+  if (req.query.format === "pdf") return sendPdf(res, await getReportPdf(userId, id), "report.pdf");
+  const csv = await getReportFile(userId, id);
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=report.csv");
   res.send(csv);

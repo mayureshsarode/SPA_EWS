@@ -8,6 +8,8 @@ import {
   getFacultyAlerts,
 } from "../services/faculty-export.service";
 import { addFollowUp, getFollowUps, getMyFollowUps, reviewFollowUp } from "../services/follow-up.service";
+import { getStudentTrends, studentListPdf, studentReportPdf } from "../services/student-report.service";
+import { sendPdf } from "../lib/pdf";
 
 export async function dashboard(req: Request, res: Response) {
   const data = await getFacultyDashboard(req.user!.userId);
@@ -80,4 +82,17 @@ export async function runStudentMLHandler(req: Request, res: Response) {
   const { runSingleStudentPrediction } = require("../services/ml.service");
   const result = await runSingleStudentPrediction(req.params.id as string);
   res.json({ success: true, ...result });
+}
+
+export async function studentTrends(req: Request, res: Response) {
+  res.json({ success: true, data: await getStudentTrends(req.params.id as string, req.user!.userId) });
+}
+
+export async function studentReport(req: Request, res: Response) {
+  const { file, name } = await studentReportPdf(req.params.id as string);
+  sendPdf(res, file, name);
+}
+
+export async function studentList(req: Request, res: Response) {
+  sendPdf(res, await studentListPdf(req.query.list, req.user!.userId), "students.pdf");
 }

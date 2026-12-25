@@ -416,6 +416,42 @@ async function requireSameDatabase() {
     r.total === 3 && r.logs[0].details.changes[0].from === "DL" && r.logs[0].details.changes[0].to === "PRESENT",
     r.logs[0],
   );
+  // 9b marks from a file
+  const sheet = await call("GET", `/marks/${off.id}/sheet`, T.t);
+  const sheetRows = sheet.txt.replace(/^\ufeff/, "").split("\n");
+  ok("class list to fill in", sheetRows[0] === "PRN,Name,CIE 1,CIE 2,CIE 3" && sheetRows.length === en.length + 1, sheetRows[0]);
+  const prns = sheetRows.slice(1).map((x) => x.split(",")[0].replace(/"/g, "").toLowerCase()).filter((p) => p !== s1.prn.toLowerCase());
+  const imp = (csv, checkOnly, t = T.t) => call("POST", `/marks/${off.id}/import`, t, { csv, checkOnly });
+  const cie = async () => (await q(`select a."cieNumber" n,a."marksObtained" m,s."prnNumber" p from "CIEAssessment" a join "CourseEnrollment" e on e.id=a."enrollmentId" join "StudentProfile" s on s.id=e."studentId" where e."offeringId"=$1`, [off.id])).map((x) => `${x.p.toLowerCase()}/${x.n}=${x.m}`).sort().join();
+  const m0 = await cie();
+  ok("unchanged file has nothing new", (r = await imp(sheet.txt, true)).d?.marks === 0 && r.d.errors.length === 0 && r.d.missing === 0, r.d || r.j);
+  r = await imp(`PRN;CIE 2;CIE 3\n${prns[0]};51;10\nXX1;10;10\n${prns[1]};abc;\n${prns[1]};20;\n;5;`, true);
+  ok("errors listed by row", r.d?.errors.map((x) => x.row).join() === "2,3,4,5,6", r.d || r.j);
+  ok("file with errors saves nothing", (await imp(`PRN,CIE 2\n${prns[0]},20\nXX1,10`, false)).s === 400 && (await cie()) === m0);
+  ok("file without PRN refused", (await imp("Name,CIE 1\nA,10", true)).s === 400);
+  ok("other teacher cannot import", (await imp(sheet.txt, true, T.x)).s === 403 && (await call("GET", `/marks/${off.id}/sheet`, T.x)).s === 403);
+  const file = `PRN,Name,CIE 2,CIE 3\r\n${prns[0]},"A, B",41.5,AB\r\n${prns[1]},,30,\r\n\r\n`;
+  r = await imp(file, true);
+  ok("check saves nothing", r.d?.marks === 3 && r.d.students === 2 && (await cie()) === m0, r.d || r.j);
+  ok("import saved", (r = await imp(file, false)).s === 200, r);
+  const m1 = await cie();
+  ok("marks, absent and empty cells", m1.includes(`${prns[0]}/2=41.5`) && m1.includes(`${prns[0]}/3=0`) && m1.includes(`${prns[1]}/2=30`) && !m1.includes(`${prns[1]}/3=`), m1);
+  ok("totals follow the import", (await q(`select 1 from "CourseEnrollment" e where e."offeringId"=$1 and exists(select 1 from "CIEAssessment" a where a."enrollmentId"=e.id) and e."cieMarks" is distinct from (select sum("marksObtained") from "CIEAssessment" a where a."enrollmentId"=e.id)`, [off.id])).length === 0);
+  // 9c charts for the mentor, and PDF reports
+  r = await call("GET", P + "/trends", T.m);
+  ok("mentor sees the charts' figures", r.s === 200 && r.d.attendance.length > 0 && r.d.marks.length === 3 && r.d.courses.length > 0, r.d || r.j);
+  const wk = (await q(`select count(*)::int c from "LectureAttendance" a join "CourseEnrollment" e on e.id=a."enrollmentId" join "StudentProfile" s on s.id=e."studentId" where s."userId"=$1 and a.status in ('PRESENT','ABSENT')`, [s1.userId]))[0].c;
+  ok("weeks add up to the lectures", r.d.attendance.reduce((a, w) => a + w.lectures, 0) === wk, [r.d.attendance, wk]);
+  ok("charts are for the mentor only", (await call("GET", P + "/trends", T.h)).s === 403 && (await call("GET", P + "/trends", T.a)).s === 403);
+  const pdf = async (p, t) => ((r = await call("GET", p, t)), r.s === 200 && r.txt.startsWith("%PDF") && r.txt.trimEnd().endsWith("%%EOF"));
+  ok("progress report", await pdf(P + "/report", T.m), r.j);
+  ok("progress report needs access", (await call("GET", P + "/report", T.x)).s === 403 && (await call("GET", P + "/report", T.s)).s === 403);
+  ok("lists of mentees and courses", (await pdf("/faculty/export/students?list=mentees", T.m)) && (await pdf("/faculty/export/students?list=courses", T.t)), r.j);
+  ok("department list for the HOD only", (await pdf("/faculty/export/students?list=department", T.h)) && (await call("GET", "/faculty/export/students?list=department", T.x)).s === 403);
+  for (const type of ["SUMMARY", "DEFAULTERS", "FOLLOW_UPS"]) {
+    const id = (await call("POST", "/admin/reports/generate", T.a, { type })).d.id;
+    ok("saved report as PDF " + type, await pdf(`/admin/reports/${id}/download?format=pdf`, T.a), r.j);
+  }
   // 10 saved semester records, pages of users and the rules inside the database
   const outdated = async () => {
     const all = () => q(`select "studentId","academicYear",semester,"isCurrent",attendance,marks from "SemesterRecord" order by 1,2,3`);

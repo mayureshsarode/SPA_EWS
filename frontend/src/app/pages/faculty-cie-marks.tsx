@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   Save,
@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { FacultyLayout } from "../components/faculty-layout";
-import { useEffect } from "react";
+import { MarksImport } from "../components/marks-import";
 
 export function FacultyCieMarks() {
   const [courses, setCourses] = useState<any[]>([]);
@@ -17,6 +17,8 @@ export function FacultyCieMarks() {
   const [selectedCie, setSelectedCie] = useState<1 | 2 | 3>(1);
   const [marksMap, setMarksMap] = useState<Record<string, number | null>>({});
   const [saved, setSaved] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [version, setVersion] = useState(0); // changes when marks must be read again
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [loadingStudents, setLoadingStudents] = useState(false);
 
@@ -55,7 +57,7 @@ export function FacultyCieMarks() {
       .catch(console.error)
       .finally(() => { if (current) setLoadingStudents(false); });
     return () => { current = false; };
-  }, [selectedCourseId, selectedCie]);
+  }, [selectedCourseId, selectedCie, version]);
 
   const currentCourse = courses.find((c) => c.id === selectedCourseId);
   const maxMarks = 50; // Each CIE test is out of 50; the server adds up the three tests
@@ -279,7 +281,7 @@ export function FacultyCieMarks() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.3 }}
         >
-          <button className="px-6 py-3 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors font-semibold flex items-center gap-2">
+          <button onClick={() => setImporting(true)} disabled={!selectedCourseId} className="px-6 py-3 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors font-semibold flex items-center gap-2">
             <Upload className="w-4 h-4" />
             Import CSV
           </button>
@@ -295,6 +297,14 @@ export function FacultyCieMarks() {
           </button>
         </motion.div>
       </div>
+      {importing && (
+        <MarksImport
+          offeringId={selectedCourseId}
+          course={`${currentCourse?.courseName} (Div ${currentCourse?.division})`}
+          onClose={() => setImporting(false)}
+          onSaved={() => setVersion((v) => v + 1)}
+        />
+      )}
     </FacultyLayout>
   );
 }

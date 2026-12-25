@@ -1,8 +1,9 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../config/prisma";
-import { csvRow } from "../lib/csv";
+import { csvRow, parseCsv } from "../lib/csv";
 import { dateText, today } from "../lib/dates";
 import { httpError } from "../lib/http-error";
+import { buildPdf } from "../lib/pdf";
 import { getDepartmentScope } from "./access.service";
 import { getThresholds } from "./config.service";
 import { CURRENT_RECORD, currentSummary } from "./semester-record.service";
@@ -125,9 +126,31 @@ export async function generateReport(userId: string, type: unknown) {
   return { id: report.id, title: report.title, rows: lines.length - 1 };
 }
 
-export async function getReportFile(userId: string, reportId: string) {
+async function findReport(userId: string, reportId: string) {
   const scope = await getDepartmentScope(userId);
   const report = await prisma.report.findUnique({ where: { id: reportId } });
   if (!report || (scope && report.departmentId !== scope)) throw httpError(404, "Report not found");
-  return report.content;
+  return report;
+}
+
+export async function getReportFile(userId: string, reportId: string) {
+  return (await findReport(userId, reportId)).content;
+}
+
+/** The same saved report for printing. */
+export async function getReportPdf(userId: string, reportId: string) {
+  const report = await findReport(userId, reportId);
+  const [header, ...rows] = parseCsv(report.content);
+  const isText = (column: number) => rows.some((r) => r[column] && !/^[\d.]+$/.test(r[column]) && r[column] !== "Not entered");
+  // Give each column room for its longest word, and longer texts more
+  const width = (column: number) => {
+    const texts = [header[column], ...rows.map((r) => r[column] ?? "")];
+    const longestWord = Math.max(...texts.flatMap((t) => t.split(" ")).map((w) => w.length));
+    return Math.max(6, longestWord + 2, Math.min(28, Math.max(...rows.map((r) => (r[column] ?? "").length), 0)));
+  };
+  return buildPdf({
+    title: report.title,
+    landscape: header.length > 7,
+    tables: [{ columns: header.map((title, i) => ({ title, width: width(i), right: !isText(i) })), rows, empty: "No entries" }],
+  });
 }
