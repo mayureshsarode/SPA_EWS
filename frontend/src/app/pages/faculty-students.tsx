@@ -83,7 +83,7 @@ export function FacultyStudents() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by student name or ID..."
+                placeholder="Search by name or email..."
                 className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 border border-slate-200 dark:border-slate-700"
               />
             </div>
@@ -111,7 +111,7 @@ export function FacultyStudents() {
           transition={{ duration: 0.4, delay: 0.1 }}
         >
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="stack-table w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-sm">
                   <th className="px-6 py-4 font-medium">Student Details</th>
@@ -126,19 +126,19 @@ export function FacultyStudents() {
                   <tr key={student.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-400 font-bold">
+                        <div className="shrink-0 w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-400 font-bold">
                           {student.name.charAt(0)}
                         </div>
                         <div>
                           <p className="font-semibold text-slate-900 dark:text-white">{student.name}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">{student.id} • {student.email}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{student.email}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">
+                    <td data-label="Class" className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">
                        Semester {student.semester} - Division {student.division}
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-label="Attendance" className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <div className="text-sm font-medium text-slate-900 dark:text-white">{student.attendance}%</div>
                         <div className="w-24 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -152,7 +152,7 @@ export function FacultyStudents() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-label="Status" className="px-6 py-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium ${
                         student.status === "safe" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" :
                         student.status === "warning" ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" :
@@ -164,14 +164,14 @@ export function FacultyStudents() {
                         <span className="capitalize">{student.status}</span>
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-right whitespace-nowrap">
-                      <Link to={`/faculty/messages?with=${student.id}&name=${encodeURIComponent(student.name)}`} className="inline-block p-2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Message Student">
+                    <td className="px-6 py-4 text-right whitespace-nowrap"><div className="ml-auto">
+                      <Link to={`/faculty/messages?with=${student.id}&name=${encodeURIComponent(student.name)}`} className="inline-block p-3 sm:p-2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Message Student">
                         <Mail className="w-4 h-4" />
                       </Link>
-                      <Link to={`/faculty/student/${student.id}`} className="inline-block p-2 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors" title="View Profile">
+                      <Link to={`/faculty/student/${student.id}`} className="inline-block p-3 sm:p-2 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors" title="View Profile">
                         <User className="w-4 h-4" />
                       </Link>
-                    </td>
+                    </div></td>
                   </tr>
                 ))}
               </tbody>

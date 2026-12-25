@@ -51,7 +51,7 @@ export function AdminLayout({ children, activeItem }: { children: ReactNode; act
     <>
       <div className={`p-6 border-b border-slate-200 dark:border-slate-800 ${mobile ? "flex items-center justify-between" : ""}`}>
         <Link to="/" className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <div className="shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
             <BarChart3 className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -60,13 +60,13 @@ export function AdminLayout({ children, activeItem }: { children: ReactNode; act
           </div>
         </Link>
         {mobile && (
-          <button onClick={() => setSidebarOpen(false)} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button onClick={() => setSidebarOpen(false)} aria-label="Close menu" className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
             <X className="w-5 h-5 text-slate-600 dark:text-slate-400" />
           </button>
         )}
       </div>
 
-      <nav className="flex-1 p-4">
+      <nav className="flex-1 min-h-0 overflow-y-auto [scrollbar-width:thin] dark:[color-scheme:dark] p-4">
         <div className="space-y-1">
           {navItems.map((item, i) => {
             const Icon = item.icon;
@@ -93,7 +93,7 @@ export function AdminLayout({ children, activeItem }: { children: ReactNode; act
       <div className="p-4 border-t border-slate-200 dark:border-slate-800">
         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 mb-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white font-bold shadow-lg shadow-emerald-500/20">
+            <div className="shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white font-bold shadow-lg shadow-emerald-500/20">
               {user?.name?.split(" ").map((n) => n[0]).join("").slice(0, 2) || "A"}
             </div>
             <div className="flex-1 min-w-0">
@@ -115,7 +115,7 @@ export function AdminLayout({ children, activeItem }: { children: ReactNode; act
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex transition-colors duration-300">
-      <aside className="hidden md:flex md:flex-col w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
+      <aside className="hidden md:flex md:flex-col w-64 shrink-0 sticky top-0 h-screen self-start bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
         <SidebarContent />
       </aside>
 
@@ -128,23 +128,25 @@ export function AdminLayout({ children, activeItem }: { children: ReactNode; act
         </div>
       )}
 
-      <main className="flex-1 overflow-auto">
+      <main className="flex-1 min-w-0">
         <header className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40">
-          <div className="px-6 py-4 flex items-center justify-between">
+          <div className="px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
             <button
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
               className="md:hidden p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
             >
               <Menu className="w-6 h-6 text-slate-600 dark:text-slate-400" />
             </button>
             <div className="hidden md:block"><GlobalSearch /></div>
             <div className="flex items-center gap-2">
+              <div className="md:hidden"><GlobalSearch compact /></div>
               <NotificationBell />
               <ThemeToggle />
             </div>
           </div>
         </header>
-        <div className="p-6">{children}</div>
+        <div className="p-4 sm:p-6">{children}</div>
       </main>
     </div>
   );

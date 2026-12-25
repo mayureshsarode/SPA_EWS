@@ -147,7 +147,7 @@ export function FacultySettings() {
                 animate={{ opacity: 1, y: 0 }}
               >
                 <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg shadow-indigo-500/20">
+                  <div className="shrink-0 w-16 h-16 rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg shadow-indigo-500/20">
                     {name?.split(" ").map((n) => n[0]).join("").slice(0, 2) || "F"}
                   </div>
                   <div>

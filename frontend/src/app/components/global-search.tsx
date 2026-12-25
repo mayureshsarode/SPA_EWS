@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -28,7 +29,8 @@ const categoryConfig = {
   department: { icon: AlertTriangle, color: "from-amber-500 to-orange-500", label: "Department" },
 };
 
-export function GlobalSearch() {
+/** compact shows only an icon, for phones. The keyboard shortcut belongs to the full version. */
+export function GlobalSearch({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -40,7 +42,7 @@ export function GlobalSearch() {
   // Keyboard shortcut Ctrl+K / Cmd+K
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      if (!compact && (e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
         setOpen((prev) => !prev);
       }
@@ -48,7 +50,7 @@ export function GlobalSearch() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [compact]);
 
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 50);
@@ -105,17 +107,20 @@ export function GlobalSearch() {
       {/* Trigger button */}
       <button
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors text-sm text-slate-500 dark:text-slate-400 min-w-[180px]"
+        aria-label="Search"
+        className={compact
+          ? "p-2.5 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+          : "flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors text-sm text-slate-500 dark:text-slate-400 min-w-[180px]"}
       >
-        <Search className="w-4 h-4 flex-shrink-0" />
-        <span className="flex-1 text-left">Search…</span>
+        <Search className={compact ? "w-5 h-5" : "w-4 h-4 flex-shrink-0"} />
+        {!compact && <><span className="flex-1 text-left">Search…</span>
         <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium bg-slate-200 dark:bg-slate-700 rounded border border-slate-300 dark:border-slate-600">
           Ctrl K
-        </kbd>
+        </kbd></>}
       </button>
 
-      {/* Modal */}
-      <AnimatePresence>
+      {/* Drawn on the page itself: inside the blurred header it would only cover the header */}
+      {createPortal(<AnimatePresence>
         {open && (
           <div className="fixed inset-0 z-[9999] flex items-start justify-center pt-24 px-4">
             {/* Backdrop */}
@@ -144,7 +149,7 @@ export function GlobalSearch() {
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder="Search students, faculty, courses…"
-                  className="flex-1 bg-transparent text-slate-900 dark:text-white placeholder-slate-400 text-base outline-none"
+                  className="flex-1 min-w-0 bg-transparent text-slate-900 dark:text-white placeholder-slate-400 text-base outline-none"
                 />
                 {query && (
                   <button onClick={() => setQuery("")} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -155,7 +160,7 @@ export function GlobalSearch() {
                   onClick={() => setOpen(false)}
                   className="text-xs text-slate-400 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
                 >
-                  ESC
+                  Close
                 </button>
               </div>
 
@@ -207,7 +212,7 @@ export function GlobalSearch() {
                       const Icon = cfg.icon;
                       return (
                         <div key={key} className="flex flex-col items-center gap-1.5">
-                          <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${cfg.color} flex items-center justify-center`}>
+                          <div className={`shrink-0 w-8 h-8 rounded-lg bg-gradient-to-br ${cfg.color} flex items-center justify-center`}>
                             <Icon className="w-4 h-4 text-white" />
                           </div>
                           <span className="text-[10px] text-slate-400 font-medium">{cfg.label}s</span>
@@ -220,7 +225,7 @@ export function GlobalSearch() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
     </>
   );
 }

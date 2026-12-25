@@ -206,7 +206,7 @@ export function AdminAssignments() {
                   {Object.entries(mentorGroups).map(([mentorId, group]) => (
                     <div key={mentorId} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
                       <div className="flex items-center gap-3 mb-4">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold ${mentorId === "__unassigned__" ? "bg-slate-400" : "bg-gradient-to-br from-indigo-600 to-violet-600"}`}>
+                        <div className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold ${mentorId === "__unassigned__" ? "bg-slate-400" : "bg-gradient-to-br from-indigo-600 to-violet-600"}`}>
                           {mentorId === "__unassigned__" ? "?" : (group.mentor?.name?.charAt(0) || "F")}
                         </div>
                         <div>
@@ -292,7 +292,7 @@ export function AdminAssignments() {
         {showMentorModal && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowMentorModal(false)} />
-            <motion.form onSubmit={assignMentor} className="relative bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-2xl" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
+            <motion.form onSubmit={assignMentor} className="relative bg-white dark:bg-slate-900 w-full max-w-sm max-h-full overflow-y-auto rounded-2xl p-6 shadow-2xl" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
               <div className="flex items-center justify-between mb-5">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">Assign Mentor</h2>
                 <button type="button" onClick={() => setShowMentorModal(false)}><X className="w-5 h-5 opacity-60" /></button>
@@ -331,7 +331,7 @@ export function AdminAssignments() {
         {showBatchModal && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowBatchModal(false)} />
-            <motion.form onSubmit={assignBatchMentor} className="relative bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-6 shadow-2xl" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
+            <motion.form onSubmit={assignBatchMentor} className="relative bg-white dark:bg-slate-900 w-full max-w-md max-h-full overflow-y-auto rounded-2xl p-6 shadow-2xl" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
               <div className="flex items-center justify-between mb-5">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">Batch Assign by Division</h2>
                 <button type="button" onClick={() => setShowBatchModal(false)}><X className="w-5 h-5 opacity-60" /></button>
@@ -400,7 +400,7 @@ export function AdminAssignments() {
         {showCCModal && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowCCModal(false)} />
-            <motion.form onSubmit={assignCC} className="relative bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-2xl" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
+            <motion.form onSubmit={assignCC} className="relative bg-white dark:bg-slate-900 w-full max-w-sm max-h-full overflow-y-auto rounded-2xl p-6 shadow-2xl" initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}>
               <div className="flex items-center justify-between mb-5">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">Assign Class Coordinator</h2>
                 <button type="button" onClick={() => setShowCCModal(false)}><X className="w-5 h-5 opacity-60" /></button>

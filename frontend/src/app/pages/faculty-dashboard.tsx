@@ -24,6 +24,7 @@ import { api } from "../lib/api";
 
 interface Student {
   id: string;
+  prn: string;
   name: string;
   attendance: number;
   internalMarks: number | null;
@@ -112,7 +113,7 @@ export function FacultyDashboard() {
 
   return (
     <FacultyLayout activeItem="Dashboard">
-      <div className="max-w-7xl mx-auto space-y-6 px-4 sm:px-6">
+      <div className="max-w-7xl mx-auto space-y-6 sm:px-6">
           {/* Faculty Roles Overview */}
           <motion.div
             className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row gap-6 items-start md:items-center justify-between"
@@ -121,7 +122,7 @@ export function FacultyDashboard() {
             transition={{ duration: 0.4 }}
           >
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-xl font-bold text-white shadow-lg shadow-indigo-500/25">
+              <div className="shrink-0 w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-xl font-bold text-white shadow-lg shadow-indigo-500/25">
                 {faculty?.name ? faculty.name.split(" ").map((n: string) => n[0]).join("") : "JD"}
               </div>
               <div>
@@ -187,7 +188,7 @@ export function FacultyDashboard() {
                   transition={{ duration: 0.4, delay: i * 0.1 }}
                 >
                   <div className="flex items-center justify-between mb-4">
-                    <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${card.gradient} flex items-center justify-center shadow-lg ${card.shadow}`}>
+                    <div className={`shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br ${card.gradient} flex items-center justify-center shadow-lg ${card.shadow}`}>
                       <CardIcon className="w-6 h-6 text-white" />
                     </div>
                     <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
@@ -249,7 +250,7 @@ export function FacultyDashboard() {
             <div className="p-6 border-b border-slate-200 dark:border-slate-800">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">Student Performance</h2>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2">
                     <Filter className="w-4 h-4 text-slate-400" />
                     <select
@@ -280,7 +281,7 @@ export function FacultyDashboard() {
               <table className="w-full">
                 <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Student ID</th>
+                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">PRN</th>
                     <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Name</th>
                     <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Attendance %</th>
                     <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">CIE Marks</th>
@@ -297,10 +298,10 @@ export function FacultyDashboard() {
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.3, delay: i * 0.05 }}
                     >
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-slate-600 dark:text-slate-400">{student.id}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-slate-600 dark:text-slate-400">{student.prn}</td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold shadow-sm">
+                          <div className="shrink-0 w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold shadow-sm">
                             {student.name.charAt(0)}
                           </div>
                           <span className="text-sm font-medium text-slate-900 dark:text-white">{student.name}</span>
@@ -357,12 +358,12 @@ export function FacultyDashboard() {
                 >
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white font-bold shadow-sm">
+                      <div className="shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white font-bold shadow-sm">
                         {student.name.charAt(0)}
                       </div>
                       <div>
                         <div className="font-semibold text-slate-900 dark:text-white">{student.name}</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{student.id}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{student.prn}</div>
                       </div>
                     </div>
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${getStatusColor(student.status)}`}>

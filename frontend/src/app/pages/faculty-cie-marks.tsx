@@ -167,25 +167,25 @@ export function FacultyCieMarks() {
 
         {/* Summary */}
         <motion.div
-          className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+          className="hidden sm:grid sm:grid-cols-3 gap-4"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
         >
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
+            <div className="shrink-0 w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center">
               <span className="text-sm font-bold text-indigo-600 dark:text-indigo-400">{divisionStudents.length}</span>
             </div>
             <div className="text-sm text-slate-600 dark:text-slate-400">Students</div>
           </div>
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/30 flex items-center justify-center">
+            <div className="shrink-0 w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/30 flex items-center justify-center">
               <span className="text-sm font-bold text-violet-600 dark:text-violet-400">{avgMarks}/{maxMarks}</span>
             </div>
             <div className="text-sm text-slate-600 dark:text-slate-400">Average Marks</div>
           </div>
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center">
+            <div className="shrink-0 w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center">
               <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{maxMarks}</span>
             </div>
             <div className="text-sm text-slate-600 dark:text-slate-400">Max Marks</div>
@@ -200,10 +200,10 @@ export function FacultyCieMarks() {
           transition={{ duration: 0.4, delay: 0.2 }}
         >
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="stack-table w-full">
               <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase">Student ID</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase">PRN</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase">Name</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase">CIE {selectedCie} Marks</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase">Percentage</th>
@@ -226,18 +226,20 @@ export function FacultyCieMarks() {
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.2, delay: i * 0.03 }}
                     >
-                      <td className="px-6 py-4 text-sm font-mono text-slate-600 dark:text-slate-400">{student.studentId}</td>
+                      <td className="phone-hide px-6 py-4 text-sm font-mono text-slate-600 dark:text-slate-400">{student.prn}</td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold">
+                          <div className="shrink-0 w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold">
                             {student.name.charAt(0)}
                           </div>
                           <span className="text-sm font-medium text-slate-900 dark:text-white">{student.name}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
+                      <td data-label={`CIE ${selectedCie}`} className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           <input
+                            aria-label={`CIE ${selectedCie} marks of ${student.name}`}
+                            inputMode="numeric"
                             type="number"
                             min={0}
                             max={maxMarks}
@@ -253,7 +255,7 @@ export function FacultyCieMarks() {
                           {isInvalid(student.enrollmentId) && <AlertCircle className="w-4 h-4 text-rose-500" />}
                         </div>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="phone-hide px-6 py-4">
                         <div className="flex items-center gap-2">
                           <div className="flex-1 bg-slate-200 dark:bg-slate-700 rounded-full h-2 max-w-[80px]">
                             <div
@@ -276,18 +278,18 @@ export function FacultyCieMarks() {
 
         {/* Save */}
         <motion.div
-          className="flex justify-end gap-3"
+          className="sticky bottom-4 z-10 sm:static flex justify-end gap-3"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.3 }}
         >
-          <button onClick={() => setImporting(true)} disabled={!selectedCourseId} className="px-6 py-3 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors font-semibold flex items-center gap-2">
+          <button onClick={() => setImporting(true)} disabled={!selectedCourseId} className="px-4 sm:px-6 py-3 whitespace-nowrap rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors font-semibold flex items-center gap-2">
             <Upload className="w-4 h-4" />
             Import CSV
           </button>
           <button
             onClick={handleSave}
-            className={`px-8 py-3 rounded-xl font-semibold text-white transition-all duration-300 flex items-center gap-2 ${
+            className={`px-5 sm:px-8 py-3 whitespace-nowrap rounded-xl font-semibold text-white transition-all duration-300 flex items-center gap-2 ${
               saved
                 ? "bg-emerald-600 shadow-lg shadow-emerald-500/25"
                 : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:shadow-xl shadow-indigo-500/20 hover:-translate-y-0.5"

@@ -111,7 +111,7 @@ export function FacultyAlerts() {
                     alert.type === "warning" ? "text-amber-700 dark:text-amber-300/80" :
                     "text-blue-700 dark:text-blue-300/80"
                   }`}>{alert.message}</p>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium uppercase tracking-wider opacity-70">Course: {alert.course}</span>
                     <div className="flex gap-3 items-center">
                       {alert.studentId && (

@@ -49,6 +49,7 @@ export async function getStudentMarks(offeringId: string, cieNumber: 1 | 2 | 3, 
     students: offering.enrollments.map((e) => ({
       enrollmentId: e.id,
       studentId: e.student.userId,
+      prn: e.student.prnNumber,
       name: e.student.user.name,
       marks: e.cieAssessments[0]?.marksObtained ?? null, // null = not entered yet
       totalMarks: e.cieMarks,

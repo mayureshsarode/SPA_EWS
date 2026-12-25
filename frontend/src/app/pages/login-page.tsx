@@ -85,13 +85,13 @@ export function LoginPage() {
 
           <div className="grid grid-cols-2 gap-6 opacity-80">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center">
+              <div className="shrink-0 w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center">
                 <Users className="w-5 h-5 text-white" />
               </div>
               <span className="font-semibold">3,000+ Students</span>
             </div>
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center">
+              <div className="shrink-0 w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5 text-white" />
               </div>
               <span className="font-semibold">AI Predictors</span>
@@ -133,7 +133,7 @@ export function LoginPage() {
                     {r === "student" && <User className="w-4 h-4" />}
                     {r === "faculty" && <Users className="w-4 h-4" />}
                     {r === "admin" && <ShieldCheck className="w-4 h-4" />}
-                    <span className="hidden sm:inline">{r}</span>
+                    <span>{r}</span>
                   </button>
                 ))}
               </div>

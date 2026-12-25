@@ -57,11 +57,11 @@ export function FacultyReports() {
                   return (
                     <motion.div
                       key={exp.endpoint}
-                      className="p-5 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between group hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+                      className="p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 group hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
                       whileHover={{ scale: 1.01 }}
                     >
                       <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                        <div className="shrink-0 w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
                           <Icon className={`w-5 h-5 ${exp.color}`} />
                         </div>
                         <div>
