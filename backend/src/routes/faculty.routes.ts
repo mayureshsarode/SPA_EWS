@@ -12,6 +12,9 @@ import {
   exportMarks,
   exportDefaulters,
   runStudentMLHandler,
+  studentTrends,
+  studentReport,
+  studentList,
 } from "../controllers/faculty.controller";
 import { authenticate } from "../middleware/auth";
 import { roleGuard } from "../middleware/role-guard";
@@ -35,6 +38,9 @@ router.get("/me/alerts", asyncHandler(alertsHandler));
 router.use("/students/:id", asyncHandler(requireStudentAccess));
 router.get("/students/:id", asyncHandler(studentProfile));
 
+router.get("/students/:id/trends", asyncHandler(studentTrends));
+router.get("/students/:id/report", asyncHandler(studentReport));
+
 // Mentor follow-up: what was done for a student, and whether it helped
 router.get("/students/:id/follow-ups", asyncHandler(studentFollowUps));
 router.post("/students/:id/follow-ups", asyncHandler(createFollowUp));
@@ -48,6 +54,8 @@ router.post("/students/:id/ml", asyncHandler(runStudentMLHandler));
 router.get("/export/attendance", asyncHandler(exportAttendance));
 router.get("/export/marks", asyncHandler(exportMarks));
 router.get("/export/defaulters", asyncHandler(exportDefaulters));
+
+router.get("/export/students", asyncHandler(studentList)); // PDF
 
 // CC Stats
 const { ccStatsHandler } = require("../controllers/faculty.controller");

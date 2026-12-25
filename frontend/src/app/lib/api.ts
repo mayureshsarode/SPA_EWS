@@ -9,7 +9,7 @@ export async function downloadFile(endpoint: string, filename: string): Promise<
     credentials: "include",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  if (!res.ok) throw new Error("Export failed");
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? "Export failed");
 
   saveBlob(await res.blob(), filename);
 }

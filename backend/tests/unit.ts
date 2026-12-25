@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { parseDate } from "../src/lib/dates";
 import { assertStrongPassword } from "../src/lib/login-guard";
 import { redactPersonal } from "../src/lib/redact";
-import { csvCell, csvRow } from "../src/lib/csv";
+import { csvCell, csvRow, parseCsv } from "../src/lib/csv";
 import { httpError } from "../src/lib/http-error";
 import { describeError } from "../src/middleware/error-handler";
 
@@ -77,6 +77,12 @@ test("errors map to the right status without leaking internals", () => {
   assert.equal(describeError({ name: "PrismaClientValidationError", message: "secret" }).message, "Invalid request data");
   assert.equal(describeError({ name: "MulterError", code: "LIMIT_FILE_SIZE", message: "File too large" }).statusCode, 413);
   assert.deepEqual(describeError(new Error("secret")), { statusCode: 500, message: "Internal Server Error" });
+});
+
+test("CSV files from Excel are read correctly", () => {
+  assert.deepEqual(parseCsv('\ufeffPRN;Name\r\n1;"A; ""B"""\r\n'), [["PRN", "Name"], ["1", 'A; "B"'], [""]]);
+  assert.deepEqual(parseCsv("a,b\n1,"), [["a", "b"], ["1", ""]]);
+  assert.deepEqual(parseCsv(csvRow(["x,y", 5, 'q"'])), [["x,y", "5", 'q"']]);
 });
 
 test("passwords need at least eight characters", () => {

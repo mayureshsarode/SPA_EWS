@@ -1,8 +1,15 @@
 import { downloadFile } from "../lib/api";
+import { useAuth } from "../contexts/auth-context";
 import { useState } from "react";
 import { motion } from "motion/react";
 import { FileText, Download, Calendar, BarChart3, Users, Loader2 } from "lucide-react";
 import { FacultyLayout } from "../components/faculty-layout";
+
+const pdfReports = [
+  { label: "My mentees (PDF)", endpoint: "/faculty/export/students?list=mentees", filename: "my-mentees.pdf", icon: FileText, color: "text-emerald-500" },
+  { label: "Students I teach (PDF)", endpoint: "/faculty/export/students?list=courses", filename: "my-students.pdf", icon: FileText, color: "text-emerald-500" },
+];
+const departmentReport = { label: "Whole department (PDF)", endpoint: "/faculty/export/students?list=department", filename: "department.pdf", icon: FileText, color: "text-emerald-500" };
 
 const quickExports = [
   { label: "Export All Attendance (CSV)", endpoint: "/faculty/export/attendance", filename: "attendance.csv", icon: Calendar, color: "text-blue-500" },
@@ -12,13 +19,16 @@ const quickExports = [
 
 export function FacultyReports() {
   const [downloading, setDownloading] = useState<string | null>(null);
+  const { user } = useAuth();
+  const isHod = (user?.facultyProfile?.adminRole ?? "NONE") !== "NONE";
+  const reports = [...pdfReports, ...(isHod ? [departmentReport] : []), ...quickExports];
 
   const handleExport = async (endpoint: string, filename: string) => {
     setDownloading(endpoint);
     try {
       await downloadFile(endpoint, filename);
-    } catch {
-      alert("Export failed. Please try again.");
+    } catch (err: any) {
+      alert(err.message);
     } finally {
       setDownloading(null);
     }
@@ -41,7 +51,7 @@ export function FacultyReports() {
             >
               <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-6">Quick Exports</h2>
               <div className="space-y-4">
-                {quickExports.map((exp) => {
+                {reports.map((exp) => {
                   const Icon = exp.icon;
                   const isLoading = downloading === exp.endpoint;
                   return (
@@ -82,9 +92,9 @@ export function FacultyReports() {
               transition={{ delay: 0.2 }}
             >
               <FileText className="w-8 h-8 mb-4 opacity-80" />
-              <h3 className="text-xl font-bold mb-2">CSV Reports</h3>
+              <h3 className="text-xl font-bold mb-2">PDF or CSV</h3>
               <p className="text-indigo-100 text-sm mb-4 leading-relaxed">
-                All exports reflect live data from PostgreSQL. Attendance and marks are current as of your last submission.
+                PDF files are ready to print, with the students needing attention first. CSV files open in Excel. Both use today's data.
               </p>
               <div className="bg-white/10 rounded-xl p-3 text-sm text-indigo-100">
                 <p className="font-semibold mb-1">What's included:</p>
@@ -105,8 +115,8 @@ export function FacultyReports() {
               <h3 className="text-base font-bold text-slate-900 dark:text-white mb-3">How to use</h3>
               <ol className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
                 <li className="flex gap-3"><span className="font-bold text-indigo-600 dark:text-indigo-400">1.</span>Click Export on any report above</li>
-                <li className="flex gap-3"><span className="font-bold text-indigo-600 dark:text-indigo-400">2.</span>The CSV file will download automatically</li>
-                <li className="flex gap-3"><span className="font-bold text-indigo-600 dark:text-indigo-400">3.</span>Open with Excel, Google Sheets, or Numbers</li>
+                <li className="flex gap-3"><span className="font-bold text-indigo-600 dark:text-indigo-400">2.</span>The file downloads automatically</li>
+                <li className="flex gap-3"><span className="font-bold text-indigo-600 dark:text-indigo-400">3.</span>A report of one student is on that student's page</li>
               </ol>
             </motion.div>
           </div>

@@ -1,16 +1,19 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
 import {
-  ChevronLeft, Loader2, User, Building, Bookmark, BrainCircuit, LineChart, FileText, Info, Activity, Clock, Trophy, Zap
+  ChevronLeft, Download, Loader2, User, Building, Bookmark, BrainCircuit, LineChart, FileText, Info, Activity, Clock, Trophy, Zap
 } from "lucide-react";
 import { FacultyLayout } from "../components/faculty-layout";
 import { FollowUps } from "../components/follow-ups";
-import { api } from "../lib/api";
+import { StudentTrends } from "../components/student-trends";
+import { useAuth } from "../contexts/auth-context";
+import { api, downloadFile } from "../lib/api";
 
 export function FacultyStudentProfile() {
   const { id } = useParams<{ id: string }>();
   const studentId = id; 
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchParams] = useSearchParams();
@@ -67,9 +70,17 @@ export function FacultyStudentProfile() {
   return (
     <FacultyLayout activeItem="Dashboard">
       <div className="space-y-6 max-w-6xl mx-auto">
-        <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">
-          <ChevronLeft className="w-4 h-4" /> Back
-        </button>
+        <div className="flex items-center justify-between gap-4">
+          <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">
+            <ChevronLeft className="w-4 h-4" /> Back
+          </button>
+          <button
+            onClick={() => downloadFile(`/faculty/students/${studentId}/report`, `report-${profile.prnNumber}.pdf`).catch((err) => alert(err.message))}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300"
+          >
+            <Download className="w-4 h-4" /> Progress report (PDF)
+          </button>
+        </div>
 
         {/* Profile Header */}
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm flex flex-col md:flex-row gap-8 items-start relative overflow-hidden">
@@ -135,6 +146,7 @@ export function FacultyStudentProfile() {
         {/* Tab Content */}
         {activeTab === "overview" && (
           <div className="grid grid-cols-1 gap-6">
+            {studentId && profile.mentor?.id === user?.id && <StudentTrends studentId={studentId} />}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
                <h3 className="text-lg font-bold mb-4">Course Performance</h3>
                <div className="overflow-x-auto">

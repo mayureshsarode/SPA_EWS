@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   ClipboardList,
+  Layers,
   BarChart
 } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
@@ -29,6 +30,7 @@ const navItems = [
   { icon: Building, label: "Departments", path: "/admin/departments" },
   { icon: BookOpen, label: "Courses", path: "/admin/courses" },
   { icon: ClipboardList, label: "Assignments", path: "/admin/assignments" },
+  { icon: Layers, label: "Batches", path: "/admin/batches" },
   { icon: FileText, label: "Approvals", path: "/admin/approvals" },
   { icon: ReportsIcon, label: "Reports", path: "/admin/reports" },
   { icon: Activity, label: "Audit Log", path: "/admin/audit-log" },

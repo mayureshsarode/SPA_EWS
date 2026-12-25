@@ -36,6 +36,7 @@ const AdminDepartments = page(() => import("./pages/admin-departments"), "AdminD
 const AdminUsers = page(() => import("./pages/admin-users"), "AdminUsers");
 const AdminCourses = page(() => import("./pages/admin-courses"), "AdminCourses");
 const AdminAssignments = page(() => import("./pages/admin-assignments"), "AdminAssignments");
+const AdminBatches = page(() => import("./pages/admin-batches"), "AdminBatches");
 const AdminApprovals = page(() => import("./pages/admin-approvals"), "AdminApprovals");
 const LeadershipDashboard = page(() => import("./pages/leadership-dashboard"), "LeadershipDashboard");
 const AdminReports = page(() => import("./pages/admin-reports"), "AdminReports");
@@ -87,6 +88,7 @@ export const router = createBrowserRouter([
   { path: "/admin/users", element: guard(["admin"], <AdminUsers />) },
   { path: "/admin/courses", element: guard(["admin"], <AdminCourses />) },
   { path: "/admin/assignments", element: guard(["admin"], <AdminAssignments />) },
+  { path: "/admin/batches", element: guard(["admin"], <AdminBatches />) },
   { path: "/admin/approvals", element: guard(["admin"], <AdminApprovals />) },
   { path: "/admin/reports", element: guard(["admin"], <AdminReports />) },
   { path: "/admin/settings", element: guard(["admin"], <AdminSettings />) },

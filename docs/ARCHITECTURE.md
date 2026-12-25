@@ -93,6 +93,7 @@ Points to remember:
 - `CourseOffering` is one class in one `academicYear`, so students of different years never share a class. Teachers see only the classes running now; earlier ones stay stored.
 - `CourseOffering.divisionTarget` can be one division, a comma-separated list, or `ALL`.
 - Each lecture is saved with its date and every student's status. The counts on `CourseEnrollment` are kept alongside for speed and also include lectures from before this was added.
+- CIE marks can be imported from a CSV file with the columns PRN and CIE 1, CIE 2 or CIE 3. The file is checked first, and one wrong row stops the whole import.
 - A saved lecture can be corrected by its teacher for 7 days, and by the department's HOD at any time. The totals follow in the same transaction, and the change is recorded in the audit log.
 
 ## API areas
@@ -112,6 +113,8 @@ Points to remember:
 A student's full profile opens only for their mentor, class coordinator, own teachers, the HOD of their department and admins. The rule is in `backend/src/services/access.service.ts`.
 
 Five wrong passwords lock an account for 15 minutes. The count is stored in `LoginFailure` under a hash of the email, so it survives a restart.
+
+The charts on a student's page (attendance by week, marks by test) are shown only to that student's mentor. PDF reports follow the same access rules as the pages, and never contain the mentor's notes.
 
 A deactivated account cannot sign in and disappears from lists, totals and reports, while its records stay. Only a super admin can delete an account permanently, and the audit log then shows its actions under "Deleted user". Open sessions of a deactivated account end within a minute.
 
