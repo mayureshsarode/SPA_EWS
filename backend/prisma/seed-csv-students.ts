@@ -118,6 +118,7 @@ async function main() {
         data: {
           courseId: course.id,
           facultyId: assignedFaculty.id,
+          academicYear: "2025-26",
           semester: 4,
           lecturesConducted: 50,
         },
@@ -276,6 +277,9 @@ async function main() {
     }
     console.log(`  ... ${createdCount}/${rows.length} students imported`);
   }
+
+  // The dashboards read these saved results
+  await prisma.$executeRaw`SELECT refresh_semester_records(ARRAY(SELECT id FROM "StudentProfile"))`;
 
   console.log(`\n🎉 Successfully imported all ${createdCount} students with complete enrollments and marks!`);
 

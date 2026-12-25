@@ -2,11 +2,12 @@ import prisma from "../config/prisma";
 import bcrypt from "bcrypt";
 import { csvRow } from "../lib/csv";
 import { httpError } from "../lib/http-error";
-import { attendancePercent, CIE_TESTS, cieScore, riskStatus, summarizeStudent } from "../lib/risk";
+import { attendancePercent, CIE_TESTS, cieScore, riskStatus } from "../lib/risk";
 import { assertStrongPassword } from "../lib/login-guard";
-import { getDepartmentScope } from "./access.service";
+import { currentOfferings, getDepartmentScope } from "./access.service";
 import { getThresholds } from "./config.service";
 import { markPredictionsStale } from "./prediction-cache.service";
+import { getAllSummaries, refreshStudents } from "./semester-record.service";
 
 const USER_ROLES = ["STUDENT", "FACULTY", "ADMIN", "SUPER_ADMIN"];
 
@@ -26,24 +27,18 @@ function requireText(value: unknown, field: string) {
  * Returns institution-wide stats for the admin dashboard.
  */
 export async function getAdminDashboard() {
-  const [userCount, studentCount, facultyCount, deptCount, students, thresholds] =
+  const [userCount, studentCount, facultyCount, deptCount, students] =
     await Promise.all([
       prisma.user.count(),
       prisma.studentProfile.count(),
       prisma.facultyProfile.count(),
       prisma.department.count(),
-      prisma.studentProfile.findMany({
-        where: { courseEnrollments: { some: {} } },
-        select: { currentSemester: true, courseEnrollments: { include: { offering: true, cieAssessments: CIE_TESTS } } },
-      }),
-      getThresholds(),
+      getThresholds().then(getAllSummaries),
     ]);
 
   // Compute risk distribution
   const counts = { safe: 0, warning: 0, critical: 0 };
-  for (const s of students) {
-    counts[summarizeStudent(s.courseEnrollments, s.currentSemester, thresholds).status]++;
-  }
+  for (const s of students) counts[s.status]++;
 
   return {
     totalUsers: userCount,
@@ -59,29 +54,31 @@ export async function getAdminDashboard() {
  * Returns all departments with stats.
  */
 export async function getDepartments() {
-  const departments = await prisma.department.findMany({
-    include: {
-      users: { select: { id: true, role: true } },
-      courses: { select: { id: true, courseCode: true, name: true } },
-    },
-  });
+  const [departments, users] = await Promise.all([
+    prisma.department.findMany({ include: { _count: { select: { courses: true } } } }),
+    prisma.user.groupBy({ by: ["departmentId", "role"], _count: { id: true } }),
+  ]);
+  const count = (departmentId: string, role: string) =>
+    users.find((u) => u.departmentId === departmentId && u.role === role)?._count.id ?? 0;
 
   return departments.map((d) => ({
     id: d.id,
     code: d.code,
     name: d.name,
     isFirstYear: d.isFirstYear,
-    studentCount: d.users.filter((u) => u.role === "STUDENT").length,
-    facultyCount: d.users.filter((u) => u.role === "FACULTY").length,
-    courseCount: d.courses.length,
+    studentCount: count(d.id, "STUDENT"),
+    facultyCount: count(d.id, "FACULTY"),
+    courseCount: d._count.courses,
   }));
 }
 
+export const USERS_PER_PAGE = 50;
+
 /**
- * Returns all users with search and role filter.
+ * Returns one page of users with search and role filter, or all of them when no page is given.
  * Dept admins only see their department users.
  */
-export async function getUsers(search?: string, role?: string, requestingUserId?: string) {
+export async function getUsers(search?: string, role?: string, requestingUserId?: string, page?: number) {
   const where: any = {};
 
   if (role && role !== "all") {
@@ -101,17 +98,18 @@ export async function getUsers(search?: string, role?: string, requestingUserId?
     if (scope !== null) where.departmentId = scope;
   }
 
-  const users = await prisma.user.findMany({
+  const [total, users] = await Promise.all([prisma.user.count({ where }), prisma.user.findMany({
     where,
+    ...(page && { take: USERS_PER_PAGE, skip: (page - 1) * USERS_PER_PAGE }),
     include: {
       department: true,
       studentProfile: { select: { prnNumber: true, currentSemester: true, division: true, mentorId: true } },
       facultyProfile: { select: { id: true, designation: true, adminRole: true, classCoordinatorFor: true } },
     },
-    orderBy: { name: "asc" },
-  });
+    orderBy: [{ name: "asc" }, { id: "asc" }], // the id keeps people with the same name in one order across pages
+  })]);
 
-  return users.map((u) => ({
+  return { total, perPage: USERS_PER_PAGE, users: users.map((u) => ({
     id: u.id,
     name: u.name,
     email: u.email,
@@ -122,7 +120,7 @@ export async function getUsers(search?: string, role?: string, requestingUserId?
     studentProfile: u.studentProfile || null,
     facultyProfile: u.facultyProfile || null,
     createdAt: u.createdAt,
-  }));
+  })) };
 }
 
 /**
@@ -162,6 +160,7 @@ export async function getCourses(requestingUserId?: string) {
     isElective: c.isElective,
     offerings: c.offerings.map((o) => ({
       id: o.id,
+      academicYear: o.academicYear,
       semester: o.semester,
       division: o.divisionTarget,
       faculty: o.faculty?.user?.name,
@@ -312,14 +311,11 @@ export async function updateUser(userId: string, data: {
   // Update student profile if applicable
   if (user.studentProfile && (data.currentSemester || data.division)) {
     const studentUpdate: any = {};
-    if (data.currentSemester) {
-      studentUpdate.currentSemester = data.currentSemester;
-      studentUpdate.mlUpdatedAt = null; // other courses now count, so recalculate the prediction
-    }
+    if (data.currentSemester) studentUpdate.currentSemester = data.currentSemester;
     if (data.division) studentUpdate.division = data.division;
-    await prisma.studentProfile.update({
-      where: { userId },
-      data: studentUpdate,
+    await prisma.$transaction(async (tx) => {
+      const { id } = await tx.studentProfile.update({ where: { userId }, data: studentUpdate });
+      if (data.currentSemester) await refreshStudents(tx, [id]); // other courses now count
     });
   }
 
@@ -440,35 +436,21 @@ async function getWeeklyAttendance() {
  */
 export async function getLeadershipData() {
   const thresholds = await getThresholds();
-  const departments = await prisma.department.findMany({
-    include: {
-      users: {
-        where: { role: "STUDENT" },
-        include: {
-          studentProfile: {
-            include: {
-              courseEnrollments: {
-                include: { offering: true, cieAssessments: CIE_TESTS },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
+  const [departments, students, attendanceByWeek, followUps] = await Promise.all([
+    prisma.department.findMany(),
+    getAllSummaries(thresholds),
+    getWeeklyAttendance(),
+    prisma.followUp.groupBy({ by: ["outcome"], _count: { id: true } }),
+  ]);
 
   const deptData = departments.map((dept) => {
     const riskDistribution = { safe: 0, warning: 0, critical: 0 };
     const semesters: Record<number, { total: number; atRisk: number; critical: number }> = {};
     let totalAttendance = 0, totalMarks = 0, studentCount = 0, markedCount = 0;
 
-    for (const user of dept.users) {
-      if (!user.studentProfile) continue;
-      const enrollments = user.studentProfile.courseEnrollments;
-      if (enrollments.length === 0) continue;
-
+    for (const summary of students) {
+      if (summary.departmentId !== dept.id) continue;
       studentCount++;
-      const summary = summarizeStudent(enrollments, user.studentProfile.currentSemester, thresholds);
       totalAttendance += summary.attendance;
       if (summary.marks !== null) {
         totalMarks += summary.marks;
@@ -476,7 +458,7 @@ export async function getLeadershipData() {
       }
       riskDistribution[summary.status]++;
 
-      const cell = (semesters[user.studentProfile.currentSemester] ??= { total: 0, atRisk: 0, critical: 0 });
+      const cell = (semesters[summary.semester] ??= { total: 0, atRisk: 0, critical: 0 });
       cell.total++;
       if (summary.status !== "safe") cell.atRisk++;
       if (summary.status === "critical") cell.critical++;
@@ -493,11 +475,6 @@ export async function getLeadershipData() {
       semesters,
     };
   });
-
-  const [attendanceByWeek, followUps] = await Promise.all([
-    getWeeklyAttendance(),
-    prisma.followUp.groupBy({ by: ["outcome"], _count: { id: true } }),
-  ]);
 
   return {
     departments: deptData,
@@ -689,12 +666,14 @@ export async function deleteCourse(courseId: string, userId: string) {
   assertInScope(await getDepartmentScope(userId), course.departmentId);
 
   // Delete test marks, enrollments and offerings first, all or nothing
-  await prisma.$transaction([
-    prisma.cIEAssessment.deleteMany({ where: { enrollment: { offering: { courseId } } } }),
-    prisma.courseEnrollment.deleteMany({ where: { offering: { courseId } } }),
-    prisma.courseOffering.deleteMany({ where: { courseId } }),
-    prisma.course.delete({ where: { id: courseId } }),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    const enrolled = await tx.courseEnrollment.findMany({ where: { offering: { courseId } }, select: { studentId: true } });
+    await tx.cIEAssessment.deleteMany({ where: { enrollment: { offering: { courseId } } } });
+    await tx.courseEnrollment.deleteMany({ where: { offering: { courseId } } });
+    await tx.courseOffering.deleteMany({ where: { courseId } });
+    await tx.course.delete({ where: { id: courseId } });
+    await refreshStudents(tx, enrolled.map((e) => e.studentId)); // the course no longer counts
+  }, { maxWait: 10000, timeout: 20000 });
 
   await prisma.auditLog.create({
     data: { action: "COURSE_DELETED", entityType: "Course", entityId: courseId, userId, details: JSON.stringify({ name: course.name }) },
@@ -1097,24 +1076,18 @@ export async function assignStudentToBatch(
       divisionTarget: batch.division,
       semester: batch.semester,
     },
+    orderBy: { academicYear: "desc" },
   });
+  const thisYear = offerings.filter((o) => o.academicYear === offerings[0].academicYear); // not last year's classes
 
-  let enrolled = 0;
-  for (const offering of offerings) {
-    try {
-      await prisma.courseEnrollment.upsert({
-        where: {
-          studentId_offeringId: {
-            studentId: student.id,
-            offeringId: offering.id,
-          },
-        },
-        create: { studentId: student.id, offeringId: offering.id },
-        update: {},
-      });
-      enrolled++;
-    } catch { /* skip duplicates */ }
-  }
+  const enrolled = thisYear.length;
+  await prisma.$transaction(async (tx) => {
+    await tx.courseEnrollment.createMany({
+      data: thisYear.map((o) => ({ studentId: student.id, offeringId: o.id })),
+      skipDuplicates: true, // courses the student already has
+    });
+    await refreshStudents(tx, [student.id]);
+  });
 
   await prisma.auditLog.create({
     data: {
@@ -1203,6 +1176,7 @@ export async function getFacultyAlerts(facultyUserId: string) {
     where: { userId: facultyUserId },
     include: {
       courseOfferings: {
+        where: await currentOfferings(facultyUserId),
         include: {
           course: true,
           enrollments: {
@@ -1284,6 +1258,7 @@ export async function exportFacultyAttendanceCSV(facultyUserId: string): Promise
     where: { userId: facultyUserId },
     include: {
       courseOfferings: {
+        where: await currentOfferings(facultyUserId),
         include: {
           course: true,
           enrollments: {
@@ -1320,6 +1295,7 @@ export async function exportFacultyMarksCSV(facultyUserId: string): Promise<stri
     where: { userId: facultyUserId },
     include: {
       courseOfferings: {
+        where: await currentOfferings(facultyUserId),
         include: {
           course: true,
           enrollments: {
@@ -1352,6 +1328,7 @@ export async function exportDefaultersCSV(facultyUserId: string): Promise<string
     where: { userId: facultyUserId },
     include: {
       courseOfferings: {
+        where: await currentOfferings(facultyUserId),
         include: {
           course: true,
           enrollments: {

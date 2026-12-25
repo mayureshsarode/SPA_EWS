@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import path from "path";
@@ -29,6 +30,7 @@ app.use(cors({
   origin: true,       // Allow all origins in dev
   credentials: true,  // Allow cookies
 }));
+app.use(compression()); // lists of students shrink to about a tenth on the way to the browser
 app.use(express.json());
 app.use(cookieParser());
 

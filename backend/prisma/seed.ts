@@ -309,10 +309,13 @@ async function main() {
   for (const c of allCourses) {
     const dCode = c.courseCode.substring(0, 2);
     const pool = facultyByDept[dCode] || facultyByDept.CE;
-    const off = await prisma.courseOffering.create({
-      data: { courseId: c.id, facultyId: pick(pool).id, semester: parseInt(c.courseCode.match(/\d/)?.[0] || "1"), lecturesConducted: 40 }
-    });
-    offerings.push(off);
+    const semester = parseInt(c.courseCode.match(/\d/)?.[0] || "1");
+    // Second-year students took semesters 1 and 2 last year, in classes of their own
+    for (const academicYear of semester <= 2 ? ["2025-26", "2024-25"] : ["2025-26"]) {
+      offerings.push(await prisma.courseOffering.create({
+        data: { courseId: c.id, facultyId: pick(pool).id, academicYear, semester, lecturesConducted: 40 }
+      }));
+    }
   }
 
   // 7. Student Seeding (BATCHED for performance)
@@ -404,7 +407,8 @@ async function main() {
 
     // Phase 5: Batch insert course enrollments
     console.log(`    Creating course enrollments...`);
-    const relevantOfferings = offerings.filter(o => o.semester <= currentSem);
+    const relevantOfferings = offerings.filter(o =>
+      o.semester <= currentSem && o.academicYear === (currentSem > 2 && o.semester <= 2 ? "2024-25" : "2025-26"));
     for (const [deptCode] of Object.entries(DEPT_DIVISIONS)) {
       const deptProfiles = allProfiles.filter(p => p.prnNumber.startsWith(BRANCH_CODES[deptCode]));
       for (const profile of deptProfiles) {
@@ -439,6 +443,9 @@ async function main() {
   await prisma.systemConfig.createMany({
     data: [{ key: "attendance_threshold", value: "75" }, { key: "marks_threshold", value: "60" }]
   });
+
+  // The dashboards read these saved results
+  await prisma.$executeRaw`SELECT refresh_semester_records(ARRAY(SELECT id FROM "StudentProfile"))`;
 
   console.log("✅ FULL SEED COMPLETE!");
 }

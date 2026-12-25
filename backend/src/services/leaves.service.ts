@@ -4,7 +4,7 @@ import { httpError } from "../lib/http-error";
 import { visibleStudents } from "./access.service";
 import { leaveStatus } from "./attendance.service";
 import { notify } from "./notification.service";
-import { markPredictionsStale } from "./prediction-cache.service";
+import { refreshStudents } from "./semester-record.service";
 
 /**
  * Faculty submits a DL/Exemption request for a student.
@@ -225,13 +225,13 @@ export async function updateLeaveStatus(
     throw httpError(409, "This older request has no dates. Reject it and ask for a new one.");
   }
 
-  const excused = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const { count } = await tx.leaveRequest.updateMany({
       where: { id: requestId, status: "PENDING" },
       data: { status: dbStatus, approverId: approverProfile?.id || null, resolvedAt: new Date() },
     });
     if (count === 0) throw httpError(409, "This request has just been resolved by someone else");
-    if (dbStatus === "REJECTED") return 0;
+    if (dbStatus === "REJECTED") return;
 
     // Wait for lectures of these courses that are being saved right now, so none is missed
     await tx.$queryRaw`
@@ -255,10 +255,8 @@ export async function updateLeaveStatus(
         data: status === "DL" ? { dutyLeavesGranted: increment } : { exemptedLectures: increment },
       });
     }
-    return missed.length;
+    if (missed.length > 0) await refreshStudents(tx, [request.studentId]);
   }, { maxWait: 10000, timeout: 20000 });
-
-  if (excused > 0) await markPredictionsStale({ id: request.studentId });
 
   const dates = dateFrom && dateTo ? ` for ${dateText(dateFrom)}${dateTo > dateFrom ? ` to ${dateText(dateTo)}` : ""}` : "";
   await notify([

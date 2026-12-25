@@ -1,12 +1,25 @@
 import prisma from "../config/prisma";
 import { attendancePercent, CIE_TESTS, cieScore, riskStatus, summarizeStudent } from "../lib/risk";
+import { currentOfferings } from "./access.service";
 import { getThresholds } from "./config.service";
 import { getPrediction } from "./ml.service";
+import { CURRENT_RECORD, currentSummary } from "./semester-record.service";
+
+// What the lists need about each student: the saved overall figures, not every course
+const STUDENT_ROW = {
+  id: true,
+  userId: true,
+  division: true,
+  currentSemester: true,
+  user: { select: { name: true, email: true } },
+  semesterRecords: CURRENT_RECORD,
+} as const;
 
 /**
  * Returns dashboard data for a faculty member.
  */
 export async function getFacultyDashboard(userId: string) {
+  const [running, thresholds] = await Promise.all([currentOfferings(userId), getThresholds()]);
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {
@@ -14,30 +27,19 @@ export async function getFacultyDashboard(userId: string) {
       facultyProfile: {
         include: {
           courseOfferings: {
+            where: running,
             include: {
               course: true,
               enrollments: {
-                include: {
-                  cieAssessments: CIE_TESTS,
-                  student: {
-                    include: { user: { select: { id: true, name: true, email: true } } },
-                  },
+                select: {
+                  studentId: true, lecturesAttended: true, dutyLeavesGranted: true, exemptedLectures: true,
+                  cieMarks: true, cieAssessments: CIE_TESTS,
                 },
               },
             },
           },
           classCoordinatorFor: true,
-          mentoredStudents: {
-            include: {
-              user: { select: { id: true, name: true, email: true } },
-              courseEnrollments: {
-                include: {
-                  cieAssessments: CIE_TESTS,
-                  offering: { include: { course: true } },
-                },
-              },
-            },
-          },
+          mentoredStudents: { select: STUDENT_ROW },
         },
       },
     },
@@ -48,7 +50,18 @@ export async function getFacultyDashboard(userId: string) {
   }
 
   const profile = user.facultyProfile;
-  const thresholds = await getThresholds();
+  const row = (s: (typeof profile.mentoredStudents)[number]) => {
+    const summary = currentSummary(s.semesterRecords, thresholds);
+    return {
+      id: s.userId,
+      profileId: s.id,
+      name: s.user.name,
+      email: s.user.email,
+      attendance: summary.attendance,
+      internalMarks: summary.marks,
+      status: summary.status,
+    };
+  };
 
   // Build course list
   const courses = profile.courseOfferings.map((o) => {
@@ -61,6 +74,7 @@ export async function getFacultyDashboard(userId: string) {
       id: o.id,
       courseCode: o.course.courseCode,
       courseName: o.course.name,
+      academicYear: o.academicYear,
       semester: o.semester,
       division: o.divisionTarget,
       lecturesConducted: o.lecturesConducted,
@@ -72,101 +86,36 @@ export async function getFacultyDashboard(userId: string) {
     };
   });
 
-  // Collect all unique students from course offerings and coordinated divisions
-  const studentMap = new Map<string, any>();
-  
-  // Load every course of these students, so the status shown is the student's overall one
+  // The students of the courses taught and of the coordinated divisions, each once
   const taughtIds = [...new Set(profile.courseOfferings.flatMap((o) => o.enrollments.map((e) => e.studentId)))];
-  const allEnrollments = await prisma.courseEnrollment.findMany({
-    where: { studentId: { in: taughtIds } },
-    include: { offering: true, cieAssessments: CIE_TESTS },
-  });
-  const byStudent = new Map<string, typeof allEnrollments>();
-  for (const e of allEnrollments) {
-    const list = byStudent.get(e.studentId);
-    if (list) list.push(e);
-    else byStudent.set(e.studentId, [e]);
-  }
-
-  // 1. Students from courses taught
-  for (const offering of profile.courseOfferings) {
-    for (const enrollment of offering.enrollments) {
-      const s = enrollment.student;
-      if (!studentMap.has(s.id)) {
-        const summary = summarizeStudent(byStudent.get(s.id) || [], s.currentSemester, thresholds);
-        studentMap.set(s.id, {
-          id: s.userId,
-          profileId: s.id,
-          name: s.user.name,
-          email: s.user.email,
-          attendance: summary.attendance,
-          internalMarks: summary.marks,
-          status: summary.status,
-          division: s.division,
-          semester: s.currentSemester,
-        });
-      }
-    }
-  }
-
-  // 2. Students from coordinated divisions
-  for (const role of profile.classCoordinatorFor) {
-    const divStudents = await prisma.studentProfile.findMany({
+  const [taught, coordinated] = await Promise.all([
+    prisma.studentProfile.findMany({ where: { id: { in: taughtIds } }, select: STUDENT_ROW }),
+    profile.classCoordinatorFor.length === 0 ? [] : prisma.studentProfile.findMany({
       where: {
-        user: { department: { code: role.departmentCode } },
-        currentSemester: role.semester,
-        division: role.division
+        OR: profile.classCoordinatorFor.map((c) => ({
+          user: { department: { code: c.departmentCode } },
+          currentSemester: c.semester,
+          division: c.division,
+        })),
       },
-      include: {
-        user: { select: { id: true, name: true, email: true } },
-        courseEnrollments: {
-          include: { offering: true, cieAssessments: CIE_TESTS }
-        }
-      }
-    });
-
-    for (const s of divStudents) {
-      if (!studentMap.has(s.id)) {
-        const summary = summarizeStudent(s.courseEnrollments, s.currentSemester, thresholds);
-        studentMap.set(s.id, {
-          id: s.userId,
-          profileId: s.id,
-          name: s.user.name,
-          email: s.user.email,
-          attendance: summary.attendance,
-          internalMarks: summary.marks,
-          status: summary.status,
-          division: s.division,
-          semester: s.currentSemester,
-          isCoordinated: true
-        });
-      } else {
-        studentMap.get(s.id).isCoordinated = true;
-      }
-    }
-  }
-
-  const students = Array.from(studentMap.values());
+      select: STUDENT_ROW,
+    }),
+  ]);
+  const coordinatedIds = new Set(coordinated.map((s) => s.id));
+  const unique = new Map([...taught, ...coordinated].map((s) => [s.id, s]));
+  const students = [...unique.values()].map((s) => ({
+    ...row(s),
+    division: s.division,
+    semester: s.currentSemester,
+    ...(coordinatedIds.has(s.id) && { isCoordinated: true }),
+  }));
 
   // Compute stats
   const safeCount = students.filter((s) => s.status === "safe").length;
   const warningCount = students.filter((s) => s.status === "warning").length;
   const criticalCount = students.filter((s) => s.status === "critical").length;
 
-  // Mentees
-  const mentees = profile.mentoredStudents.map((s) => {
-    const summary = summarizeStudent(s.courseEnrollments, s.currentSemester, thresholds);
-
-    return {
-      id: s.userId,
-      profileId: s.id,
-      name: s.user.name,
-      email: s.user.email,
-      attendance: summary.attendance,
-      internalMarks: summary.marks,
-      status: summary.status,
-    };
-  });
+  const mentees = profile.mentoredStudents.map(row);
 
   return {
     id: user.id,

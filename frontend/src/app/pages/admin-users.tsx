@@ -25,6 +25,10 @@ export function AdminUsers() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [perPage, setPerPage] = useState(50);
+  const lastPage = Math.max(1, Math.ceil(total / perPage));
 
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -35,13 +39,20 @@ export function AdminUsers() {
     prnNumber: "", currentSemester: 3, division: "A", designation: "Assistant Professor"
   });
 
-  const fetchUsers = () => {
-    const params = new URLSearchParams();
+  const fetchUsers = (toPage = page) => {
+    const params = new URLSearchParams({ page: String(toPage) });
     if (search) params.set("search", search);
     if (roleFilter !== "all") params.set("role", roleFilter);
     
     api(`/admin/users?${params.toString()}`)
-      .then((res) => setUsers(res.data))
+      .then((res) => {
+        // Deleting the only person on the last page leaves it empty
+        if (res.data.length === 0 && toPage > 1) return fetchUsers(toPage - 1);
+        setUsers(res.data);
+        setTotal(res.total);
+        setPerPage(res.perPage);
+        setPage(toPage);
+      })
       .catch(console.error)
       .finally(() => setLoading(false));
   };
@@ -51,7 +62,7 @@ export function AdminUsers() {
     api("/admin/departments").then(res => setDepartments(res.data)).catch(console.error);
   }, []);
 
-  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); fetchUsers(); };
+  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); fetchUsers(1); };
   
   const handleExport = () => {
     downloadFile("/admin/export/users", "users.csv").catch(() => alert("Export failed"));
@@ -123,6 +134,14 @@ export function AdminUsers() {
                   ))}
                </tbody>
              </table>
+           </div>
+           <div className="flex items-center justify-between gap-4 p-4 border-t dark:border-slate-800 text-sm text-slate-500 dark:text-slate-400">
+             <span>{loading ? "Loading..." : total === 0 ? "No users found" : `${(page - 1) * perPage + 1}–${Math.min(page * perPage, total)} of ${total} users`}</span>
+             <div className="flex items-center gap-3">
+               <button type="button" disabled={page <= 1} onClick={() => fetchUsers(page - 1)} className="px-3 py-1.5 border dark:border-slate-700 rounded-lg disabled:opacity-40">Previous</button>
+               <span>Page {page} of {lastPage}</span>
+               <button type="button" disabled={page >= lastPage} onClick={() => fetchUsers(page + 1)} className="px-3 py-1.5 border dark:border-slate-700 rounded-lg disabled:opacity-40">Next</button>
+             </div>
            </div>
         </div>
       </div>

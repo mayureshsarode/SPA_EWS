@@ -44,6 +44,15 @@ Lectures missed on duty leave or exemption are removed from the lecture count. A
 
 Predictions are saved on the student and reused until marks, attendance, an assessment, the semester or the limits change.
 
+## Saved semester records
+
+Adding up every mark and lecture for each dashboard was slow, so the result is saved: `SemesterRecord` holds one row per student and semester with the attendance % and CIE %. Marks and attendance remain the source.
+
+- Every save of marks, attendance, leave, enrolment or semester calls `refreshStudents()` in the same transaction. New code that changes any of these must call it too.
+- The risk level is not saved. It is worked out from the record and the current limits, so a changed limit applies at once.
+- The calculation is the database function `refresh_semester_records`, written to match `summarizeStudent()` in `lib/risk.ts`. Change both together; the API test compares them.
+- After changing marks directly in the database, run `npm run db:rebuild-records`.
+
 ## Main data model
 
 ```mermaid
@@ -61,6 +70,7 @@ erDiagram
   Course ||--o{ CourseOffering : "runs as"
   CourseOffering ||--o{ CourseEnrollment : has
   StudentProfile ||--o{ CourseEnrollment : takes
+  StudentProfile ||--o{ SemesterRecord : "result per semester"
   CourseEnrollment ||--o{ CIEAssessment : "up to 3 tests"
   CourseOffering ||--o{ Lecture : has
   Lecture ||--o{ LectureAttendance : records
@@ -79,6 +89,8 @@ erDiagram
 Points to remember:
 
 - `CourseEnrollment.cieMarks` is the **sum of three tests, out of 150**. Use `cieScore()` in `lib/risk.ts`, which looks at the separate tests, before comparing it with a limit.
+- The database itself refuses test marks below 0 or above the maximum, and a total above 150.
+- `CourseOffering` is one class in one `academicYear`, so students of different years never share a class. Teachers see only the classes running now; earlier ones stay stored.
 - `CourseOffering.divisionTarget` can be one division, a comma-separated list, or `ALL`.
 - Each lecture is saved with its date and every student's status. The counts on `CourseEnrollment` are kept alongside for speed and also include lectures from before this was added.
 - A saved lecture cannot be edited yet.
