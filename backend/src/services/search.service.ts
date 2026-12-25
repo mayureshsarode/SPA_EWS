@@ -53,14 +53,14 @@ export async function search(userId: string, role: StaffRole | null, query: unkn
     category: "student",
   }));
 
-  if (role === "TEACHER") {
+  if (role === "TEACHER" || role === "HOD") {
     const offerings = await prisma.courseOffering.findMany({
       where: { faculty: { userId }, course: courseMatch },
       include: { course: true },
       take: PER_GROUP,
     });
     return [...results, ...offerings.map((o) => ({
-      id: o.id, label: o.course.name, sublabel: `${o.course.courseCode} · Semester ${o.semester}`, route: "/faculty/courses", category: "course" as const,
+      id: o.id, label: o.course.name, sublabel: `${o.course.courseCode} · Semester ${o.semester}`, route: "/faculty/attendance", category: "course" as const,
     }))];
   }
 
@@ -85,8 +85,8 @@ export async function search(userId: string, role: StaffRole | null, query: unkn
   ]);
   return [
     ...results,
-    ...faculty.map((f) => ({ id: f.id, label: f.name, sublabel: `${f.facultyProfile?.designation ?? "Faculty"} · ${f.department.code}`, route: "/admin/users", category: "faculty" as const })),
-    ...courses.map((c) => ({ id: c.id, label: c.name, sublabel: `${c.courseCode} · ${c.department.code}`, route: "/admin/courses", category: "course" as const })),
+    ...faculty.map((f) => ({ id: f.id, label: f.name, sublabel: `${f.facultyProfile?.designation ?? "Faculty"} · ${f.department.code}`, route: `/admin/users?q=${encodeURIComponent(f.name)}`, category: "faculty" as const })),
+    ...courses.map((c) => ({ id: c.id, label: c.name, sublabel: `${c.courseCode} · ${c.department.code}`, route: `/admin/courses?q=${encodeURIComponent(c.courseCode)}`, category: "course" as const })),
     ...departments.map((d) => ({ id: d.id, label: d.name, sublabel: `Department ${d.code}`, route: "/admin/departments", category: "department" as const })),
   ];
 }

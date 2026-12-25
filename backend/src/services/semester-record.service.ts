@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../config/prisma";
-import { riskStatus, Thresholds } from "../lib/risk";
+import { lowIn, riskStatus, Thresholds } from "../lib/risk";
 
 /**
  * Rewrites the saved semester records of these students and marks their predictions as out of date.
@@ -24,7 +24,7 @@ export const CURRENT_RECORD = {
 export function currentSummary(records: { attendance: number; marks: number | null }[], thresholds: Thresholds) {
   // A student without any course has no record, and nothing to worry about yet
   const { attendance, marks } = records[0] ?? { attendance: 100, marks: null };
-  return { attendance, marks, status: riskStatus(attendance, marks, thresholds) };
+  return { attendance, marks, status: riskStatus(attendance, marks, thresholds), lowIn: lowIn(attendance, marks, thresholds) };
 }
 
 /** The figures of every student who has a course, for the dashboards of a department or the college. */

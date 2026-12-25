@@ -63,6 +63,9 @@ export async function getFacultyDashboard(userId: string) {
       attendance: summary.attendance,
       internalMarks: summary.marks,
       status: summary.status,
+      lowIn: summary.lowIn,
+      division: s.division,
+      semester: s.currentSemester,
     };
   };
 
@@ -108,8 +111,6 @@ export async function getFacultyDashboard(userId: string) {
   const unique = new Map([...taught, ...coordinated].map((s) => [s.id, s]));
   const students = [...unique.values()].map((s) => ({
     ...row(s),
-    division: s.division,
-    semester: s.currentSemester,
     ...(coordinatedIds.has(s.id) && { isCoordinated: true }),
   }));
 

@@ -11,17 +11,17 @@ const COOKIE_OPTIONS = {
 
 /**
  * POST /api/auth/login
- * Body: { email, password, role }
+ * Body: { email, password }
  */
 export async function login(req: Request, res: Response) {
-  const { email, password, role } = req.body;
+  const { email, password } = req.body;
 
-  if (!email || !password || !role) {
-    res.status(400).json({ success: false, message: "Email, password and role are required" });
+  if (!email || !password) {
+    res.status(400).json({ success: false, message: "Email and password are required" });
     return;
   }
 
-  const { token, profile } = await loginUser({ email, password, role });
+  const { token, profile } = await loginUser({ email, password });
 
   res.cookie("token", token, COOKIE_OPTIONS);
   res.json({ success: true, user: profile, token });

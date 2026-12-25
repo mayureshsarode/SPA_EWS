@@ -50,6 +50,12 @@ export interface Thresholds {
   marks_threshold: number;
 }
 
+/** What puts a student at risk, in words. */
+export const lowIn = (attendance: number, marks: number | null, t: Thresholds) => [
+  ...(attendance < t.attendance_threshold ? ["attendance"] : []),
+  ...(marks !== null && marks < t.marks_threshold ? ["marks"] : []),
+];
+
 const ATTENDANCE_CRITICAL_GAP = 15;
 const MARKS_CRITICAL_GAP = 20;
 

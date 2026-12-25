@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   dashboard,
+  studentsHandler,
   departments,
   createDepartmentHandler,
   updateDepartmentHandler,
@@ -54,6 +55,7 @@ router.use(authenticate, staffGuard("SUPER_ADMIN", "DEPARTMENT_ADMIN", "HOD"));
 
 // Everyone here may look
 router.get("/dashboard", asyncHandler(dashboard));
+router.get("/students", asyncHandler(studentsHandler));
 router.get("/departments", asyncHandler(departments));
 router.get("/users", asyncHandler(users));
 router.get("/courses", asyncHandler(courses));

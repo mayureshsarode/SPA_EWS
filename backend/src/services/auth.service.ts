@@ -34,16 +34,15 @@ function assertActive(user: { role: string; deactivatedAt: Date | null; departme
 interface LoginInput {
   email: string; // or the part before the @, or a student's PRN
   password: string;
-  role: string; // The role tab the user selected on the frontend
 }
 
 /**
  * Validates credentials and returns a signed JWT + user profile.
  */
-export async function loginUser({ email, password, role }: LoginInput) {
-  if (![email, password, role].every((v) => typeof v === "string")) throw httpError(400, "Invalid request data");
+export async function loginUser({ email, password }: LoginInput) {
+  if (![email, password].every((v) => typeof v === "string")) throw httpError(400, "Invalid request data");
 
-  // 1. Find the user by college email, by its first part, or by PRN, then verify the password
+  // Find the user by college email, by its first part, or by PRN, then verify the password
   const input = email.toLowerCase().trim();
   const user = await prisma.user.findFirst({
     where: input.includes("@")
@@ -59,19 +58,6 @@ export async function loginUser({ email, password, role }: LoginInput) {
   await clearAttempts(key);
   assertActive(user);
 
-  // 2. Validate that the user's actual role matches the selected tab
-  const roleMap: Record<string, string[]> = {
-    student: ["STUDENT"],
-    faculty: ["FACULTY"],
-    admin: ["ADMIN", "SUPER_ADMIN"],
-  };
-
-  const allowedDbRoles = roleMap[role.toLowerCase()];
-  if (!allowedDbRoles || !allowedDbRoles.includes(user.role)) {
-    throw Object.assign(new Error("Invalid role for this account"), { statusCode: 401 });
-  }
-
-  // 3. Get full profile with deep relations
   const profile = await getUserById(user.id);
 
   return { token: signToken(user), profile };

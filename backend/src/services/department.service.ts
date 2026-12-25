@@ -163,12 +163,19 @@ export async function deleteDepartment(deptId: string, userId: string) {
  */
 export async function getDivisions(departmentCode: string, semester: number | undefined, adminUserId: string) {
   const dept = await managedDepartment({ code: departmentCode }, adminUserId);
-  const divGroups = await prisma.studentProfile.groupBy({
-    by: ["division", "currentSemester"],
-    where: { user: { departmentId: dept.id, deactivatedAt: null }, ...(semester && { currentSemester: semester }) },
-    _count: { id: true },
-    orderBy: [{ currentSemester: "asc" }, { division: "asc" }],
-  });
+  const students = { user: { departmentId: dept.id, deactivatedAt: null }, ...(semester && { currentSemester: semester }) };
+  const [divGroups, coordinators] = await Promise.all([
+    prisma.studentProfile.groupBy({
+      by: ["division", "currentSemester"],
+      where: students,
+      _count: { id: true, mentorId: true, batchNumber: true },
+      orderBy: [{ currentSemester: "asc" }, { division: "asc" }],
+    }),
+    prisma.divisionCoordinator.findMany({
+      where: { departmentCode },
+      include: { faculty: { select: { user: { select: { id: true, name: true } } } } },
+    }),
+  ]);
 
   return {
     departmentCode: dept.code,
@@ -178,6 +185,9 @@ export async function getDivisions(departmentCode: string, semester: number | un
       division: d.division,
       semester: d.currentSemester,
       studentCount: d._count.id,
+      withoutMentor: d._count.id - d._count.mentorId,
+      withoutBatch: d._count.id - d._count.batchNumber,
+      coordinator: coordinators.find((c) => c.semester === d.currentSemester && c.division === d.division)?.faculty.user ?? null,
     })),
   };
 }

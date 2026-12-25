@@ -1,98 +1,69 @@
-import { lazy, Suspense, type ComponentType } from "react";
-import { createBrowserRouter } from "react-router";
-import { Loader2 } from "lucide-react";
+import { lazy, type ComponentType } from "react";
+import { createBrowserRouter, Navigate } from "react-router";
+import { AppLayout } from "./components/app-layout";
 import { ProtectedRoute } from "./components/protected-route";
-
+import {
+  decides, isFaculty, isHod, isStaff, isStudent, isSuper, managesData, runsDepartment, type Allow,
+} from "./lib/access";
 import { LandingPage } from "./pages/landing-page";
 import { LoginPage } from "./pages/login-page";
 import { NotFoundPage } from "./pages/not-found";
 
-/** Downloads a screen only when it is opened, so the first page appears sooner. */
-function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
-  return lazy(() => load().then((module) => ({ default: module[name] })));
+/** A page and who may open it. It is downloaded only when it is opened. */
+function page<K extends string>(path: string, allow: Allow, load: () => Promise<Record<K, ComponentType>>, name: K) {
+  const Screen = lazy(() => load().then((module) => ({ default: module[name] })));
+  return { path, element: <ProtectedRoute allow={allow}><Screen /></ProtectedRoute> };
 }
 
-const FacultyDashboard = page(() => import("./pages/faculty-dashboard"), "FacultyDashboard");
-const FacultyStudents = page(() => import("./pages/faculty-students"), "FacultyStudents");
-const FacultyStudentProfile = page(() => import("./pages/faculty-student-profile"), "FacultyStudentProfile");
-const FacultyAttendance = page(() => import("./pages/faculty-attendance"), "FacultyAttendance");
-const FacultyCieMarks = page(() => import("./pages/faculty-cie-marks"), "FacultyCieMarks");
-const FacultyCourses = page(() => import("./pages/faculty-courses"), "FacultyCourses");
-const FacultyAlerts = page(() => import("./pages/faculty-alerts"), "FacultyAlerts");
-const FacultyReports = page(() => import("./pages/faculty-reports"), "FacultyReports");
-const FacultySettings = page(() => import("./pages/faculty-settings"), "FacultySettings");
-const FacultyClassCoordinator = page(() => import("./pages/faculty-cc"), "FacultyClassCoordinator");
-const FacultyMessages = page(() => import("./pages/faculty-messages"), "FacultyMessages");
+const anyone: Allow = () => true;
 
-const StudentDashboard = page(() => import("./pages/student-dashboard"), "StudentDashboard");
-const StudentMessages = page(() => import("./pages/student-messages"), "StudentMessages");
-const StudentSubjects = page(() => import("./pages/student-subjects"), "StudentSubjects");
-const StudentFaculty = page(() => import("./pages/student-faculty"), "StudentFaculty");
-const StudentDocuments = page(() => import("./pages/student-documents"), "StudentDocuments");
-
-const AdminDashboard = page(() => import("./pages/admin-dashboard"), "AdminDashboard");
-const AdminAuditLog = page(() => import("./pages/admin-audit-log"), "AdminAuditLog");
-const AdminDepartments = page(() => import("./pages/admin-departments"), "AdminDepartments");
-const AdminUsers = page(() => import("./pages/admin-users"), "AdminUsers");
-const AdminCourses = page(() => import("./pages/admin-courses"), "AdminCourses");
-const AdminAssignments = page(() => import("./pages/admin-assignments"), "AdminAssignments");
-const AdminBatches = page(() => import("./pages/admin-batches"), "AdminBatches");
-const AdminApprovals = page(() => import("./pages/admin-approvals"), "AdminApprovals");
-const LeadershipDashboard = page(() => import("./pages/leadership-dashboard"), "LeadershipDashboard");
-const AdminReports = page(() => import("./pages/admin-reports"), "AdminReports");
-const AdminSettings = page(() => import("./pages/admin-settings"), "AdminSettings");
-
-const guard = (roles: ("student" | "faculty" | "admin")[], element: React.ReactNode) => (
-  <ProtectedRoute allowedRoles={roles}>
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-        </div>
-      }
-    >
-      {element}
-    </Suspense>
-  </ProtectedRoute>
-);
+// Addresses that were used before, still found in older notifications and bookmarks
+const MOVED: Record<string, string> = {
+  "/faculty/courses": "/faculty",
+  "/faculty/alerts": "/faculty/students?show=attention",
+  "/faculty/settings": "/account",
+  "/admin/assignments": "/admin/mentors",
+  "/admin/leadership": "/admin",
+};
 
 export const router = createBrowserRouter([
   { path: "/", element: <LandingPage /> },
   { path: "/login", element: <LoginPage /> },
+  {
+    element: <ProtectedRoute allow={anyone}><AppLayout /></ProtectedRoute>,
+    children: [
+      page("/account", anyone, () => import("./pages/account"), "AccountPage"),
 
-  // Faculty (protected)
-  { path: "/faculty", element: guard(["faculty", "admin"], <FacultyDashboard />) },
-  { path: "/faculty/students", element: guard(["faculty", "admin"], <FacultyStudents />) },
-  { path: "/faculty/student/:id", element: guard(["faculty", "admin"], <FacultyStudentProfile />) },
-  { path: "/faculty/attendance", element: guard(["faculty", "admin"], <FacultyAttendance />) },
-  { path: "/faculty/cie-marks", element: guard(["faculty", "admin"], <FacultyCieMarks />) },
-  { path: "/faculty/courses", element: guard(["faculty", "admin"], <FacultyCourses />) },
-  { path: "/faculty/messages", element: guard(["faculty", "admin"], <FacultyMessages />) },
-  { path: "/faculty/alerts", element: guard(["faculty", "admin"], <FacultyAlerts />) },
-  { path: "/faculty/reports", element: guard(["faculty", "admin"], <FacultyReports />) },
-  { path: "/faculty/settings", element: guard(["faculty", "admin"], <FacultySettings />) },
-  { path: "/faculty/cc", element: guard(["faculty", "admin"], <FacultyClassCoordinator />) },
+      page("/student", isStudent, () => import("./pages/student-dashboard"), "StudentDashboard"),
+      page("/student/subjects", isStudent, () => import("./pages/student-subjects"), "StudentSubjects"),
+      page("/student/faculty", isStudent, () => import("./pages/student-faculty"), "StudentFaculty"),
+      page("/student/messages", isStudent, () => import("./pages/messages"), "MessagesPage"),
+      page("/student/documents", isStudent, () => import("./pages/student-documents"), "StudentDocuments"),
 
-  // Student (protected)
-  { path: "/student", element: guard(["student"], <StudentDashboard />) },
-  { path: "/student/subjects", element: guard(["student"], <StudentSubjects />) },
-  { path: "/student/faculty", element: guard(["student"], <StudentFaculty />) },
-  { path: "/student/messages", element: guard(["student"], <StudentMessages />) },
-  { path: "/student/documents", element: guard(["student"], <StudentDocuments />) },
+      page("/faculty", isFaculty, () => import("./pages/faculty-dashboard"), "FacultyDashboard"),
+      page("/faculty/students", isFaculty, () => import("./pages/faculty-students"), "FacultyStudents"),
+      page("/faculty/student/:id", isStaff, () => import("./pages/faculty-student-profile"), "FacultyStudentProfile"),
+      page("/faculty/attendance", isFaculty, () => import("./pages/faculty-attendance"), "FacultyAttendance"),
+      page("/faculty/cie-marks", isFaculty, () => import("./pages/faculty-cie-marks"), "FacultyCieMarks"),
+      page("/faculty/cc", isFaculty, () => import("./pages/faculty-cc"), "FacultyClassCoordinator"),
+      page("/faculty/leave", isFaculty, () => import("./pages/faculty-leave"), "FacultyLeave"),
+      page("/faculty/messages", isFaculty, () => import("./pages/messages"), "MessagesPage"),
+      page("/faculty/reports", isFaculty, () => import("./pages/faculty-reports"), "FacultyReports"),
 
-  // Admin (protected)
-  { path: "/admin", element: guard(["admin"], <AdminDashboard />) },
-  { path: "/admin/leadership", element: guard(["admin"], <LeadershipDashboard />) },
-  { path: "/admin/audit-log", element: guard(["admin"], <AdminAuditLog />) },
-  { path: "/admin/departments", element: guard(["admin"], <AdminDepartments />) },
-  { path: "/admin/users", element: guard(["admin"], <AdminUsers />) },
-  { path: "/admin/courses", element: guard(["admin"], <AdminCourses />) },
-  { path: "/admin/assignments", element: guard(["admin"], <AdminAssignments />) },
-  { path: "/admin/batches", element: guard(["admin"], <AdminBatches />) },
-  { path: "/admin/approvals", element: guard(["admin"], <AdminApprovals />) },
-  { path: "/admin/reports", element: guard(["admin"], <AdminReports />) },
-  { path: "/admin/settings", element: guard(["admin"], <AdminSettings />) },
-
-  // 404 catch-all
+      page("/admin", runsDepartment, () => import("./pages/admin-dashboard"), "AdminDashboard"),
+      page("/admin/students", runsDepartment, () => import("./pages/admin-students"), "AdminStudents"),
+      page("/admin/mentors", decides, () => import("./pages/admin-mentors"), "AdminMentors"),
+      page("/admin/approvals", decides, () => import("./pages/admin-approvals"), "AdminApprovals"),
+      page("/admin/reports", decides, () => import("./pages/admin-reports"), "AdminReports"),
+      page("/admin/lectures", isHod, () => import("./pages/admin-lectures"), "AdminLectures"),
+      page("/admin/users", managesData, () => import("./pages/admin-users"), "AdminUsers"),
+      page("/admin/courses", managesData, () => import("./pages/admin-courses"), "AdminCourses"),
+      page("/admin/batches", managesData, () => import("./pages/admin-batches"), "AdminBatches"),
+      page("/admin/departments", isSuper, () => import("./pages/admin-departments"), "AdminDepartments"),
+      page("/admin/audit-log", isSuper, () => import("./pages/admin-audit-log"), "AdminAuditLog"),
+      page("/admin/settings", isSuper, () => import("./pages/admin-settings"), "AdminSettings"),
+    ],
+  },
+  ...Object.entries(MOVED).map(([path, to]) => ({ path, element: <Navigate to={to} replace /> })),
   { path: "*", element: <NotFoundPage /> },
 ]);

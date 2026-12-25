@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { httpError } from "../lib/http-error";
-import { getAdminDashboard, getLeadershipData } from "../services/admin-dashboard.service";
+import { getDepartmentStudents, getAdminDashboard, getLeadershipData } from "../services/admin-dashboard.service";
 import { assignClassCoordinator, assignMentor } from "../services/assignment.service";
 import { cleanAuditLog, exportOldAuditLog, getAuditLog } from "../services/audit.service";
 import { assignBatchMentor, assignStudentToBatch, autoCreateBatches, getBatches, shareMentors } from "../services/batch.service";
@@ -23,6 +23,10 @@ import { generateReport, getReportFile, getReportPdf, getReports } from "../serv
 export async function dashboard(req: Request, res: Response) {
   const data = await getAdminDashboard(req.user!.userId);
   res.json({ success: true, data });
+}
+
+export async function studentsHandler(req: Request, res: Response) {
+  res.json({ success: true, data: await getDepartmentStudents(req.user!.userId) });
 }
 
 export async function departments(req: Request, res: Response) {

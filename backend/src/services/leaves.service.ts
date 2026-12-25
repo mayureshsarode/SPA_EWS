@@ -256,7 +256,7 @@ export async function updateLeaveStatus(
       type: dbStatus === "APPROVED" ? "success" : "warning",
       title: `Leave request ${newStatus}`,
       message: `${request.student.user.name}: ${request.reason}${dates}`,
-      link: "/faculty/cc",
+      link: "/faculty/leave",
     },
     ...(dbStatus === "APPROVED" ? [{
       userId: request.student.userId,
